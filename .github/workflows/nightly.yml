@@ -39,7 +39,8 @@ jobs:
   image:
     uses: ./.github/workflows/image.yml
     with:
-      arches: 'x86_64 x86_gcc2h arm64'
+      # x86 only on Drake3d/renkuos-macbook (no arm64 cross-compiler here).
+      arches: 'x86_64 x86_gcc2h'
       build_prefix: build
 
   publish:
