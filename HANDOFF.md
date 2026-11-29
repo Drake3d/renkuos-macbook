@@ -342,17 +342,17 @@ them.
    0x3d; a paired phone had to pair again after the test scripts
    restarted the server (the link key may not be saved). bcm_uart.cpp is
    1210 lines; splitting the serial port code out would read better.
-9. GitHub Actions: `nightly` and `pr-gate` are turned off on this
-   repository (2026-11-29). They are RenkuOS's CI, inherited with the
-   source, and failed every run here: `nightly` names the build from the
-   last `hrev*` tag, and this repository has none; `pr-gate` pulls the
-   cross-compiler image from ghcr.io/drake3d, which was never built.
-   Turn them back on before offering work to RenkuOS, as its CI may be
-   expected to pass: push RenkuOS's hrev tags here
-   (`git push personal hrev60071 hrev60072`, or newer), run the
-   `toolchain` workflow once (hours), then
-   `gh workflow enable nightly` and `gh workflow enable pr-gate`.
-   `lint` stays on.
+9. GitHub Actions on this repository (2026-11-29): the inherited RenkuOS
+   CI is set up and on again. `ci:` commit `796182f59a` builds x86_64 and
+   x86_gcc2h only (no arm64; leave that commit out of anything offered
+   to RenkuOS). RenkuOS's hrev60071/hrev60072 tags are pushed here (the
+   nightly names its build from them). The `toolchain` workflow built
+   ghcr.io/drake3d/cross-compiler (x86_64 in 45 min, x86_gcc2h in 34 min),
+   made public; it reruns every Monday. `nightly` (daily 05:00 UTC,
+   publishes a "nightly" release) and `pr-gate` are enabled again. CI
+   images use CI's own UserBuildConfig: no personal packages, no
+   firmware. If the nightly fails at "Brand the build" again, newer hrev
+   tags from RenkuOS may be needed here.
 10. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
    model (all nine SPI MacBooks mapped to their pads) instead of assuming
    the 13 inch pad until the pad reports itself; built, not tested;
