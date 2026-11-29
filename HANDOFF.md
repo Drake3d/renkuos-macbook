@@ -342,7 +342,18 @@ them.
    0x3d; a paired phone had to pair again after the test scripts
    restarted the server (the link key may not be saved). bcm_uart.cpp is
    1210 lines; splitting the serial port code out would read better.
-9. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
+9. GitHub Actions: `nightly` and `pr-gate` are turned off on this
+   repository (2026-11-29). They are RenkuOS's CI, inherited with the
+   source, and failed every run here: `nightly` names the build from the
+   last `hrev*` tag, and this repository has none; `pr-gate` pulls the
+   cross-compiler image from ghcr.io/drake3d, which was never built.
+   Turn them back on before offering work to RenkuOS, as its CI may be
+   expected to pass: push RenkuOS's hrev tags here
+   (`git push personal hrev60071 hrev60072`, or newer), run the
+   `toolchain` workflow once (hours), then
+   `gh workflow enable nightly` and `gh workflow enable pr-gate`.
+   `lint` stays on.
+10. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
    model (all nine SPI MacBooks mapped to their pads) instead of assuming
    the 13 inch pad until the pad reports itself; built, not tested;
    working/trackpad-machine-model.patch.
