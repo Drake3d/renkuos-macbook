@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02. Read this first when continuing on another
+Last updated 2026-12-02 (merge). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -8,17 +8,18 @@ computer. This branch (`notes`) holds only notes; all the code is on the
 
 - Code: github.com/Drake3d/renkuos-macbook.
   - `macbook` (work here, the default branch): everything, on RenkuOS
-    `main` `7b0177e735`. It was called `apple-spi-input` on GitHub and
+    `main` `2b9cf5a15e` (merged 2026-12-02). It was called `apple-spi-input` on GitHub and
     `wifi` locally; renamed `macbook` on 2026-11-26 (GitHub redirects the
     old name). The `apfs` and `wifi` branches were merged into it by pull
     requests #1, #2, #3 and #21, and are gone from GitHub. Contents, in
     order: SPI keyboard and trackpad, media keys, sound, brightness, EFI
     multi-CPU fix, camera, APFS (milestones 1-5, type 4, Unicode), Wi-Fi,
     microphone gain, Apple SMC sensors, FAT fixes, Bluetooth and the
-    Bluetooth server fix. Tip: `fdf35ddbb7` (merge of #21; last code
-    commit `0a39902965` "build: BroadcomBluetooth as an optional image
-    package"). A nightly built from it is installed on the MacBook and
-    everything checked works (2026-11-26).
+    Bluetooth server fix. Then RenkuOS `main` merged in again
+    (`ccb3c2bf6f`, 2026-12-02) and the fs_shell fix it needs on macOS.
+    Tip: `53cb8233e6` "fs_shell: declare the UTF conversions with
+    fs_shell's size types". A nightly built from it was tested on the
+    MacBook with no issues (2026-12-02).
   - Old local branches `apfs` and `apple-spi-input` in the working clone
     are stale; everything in them is on `macbook`.
 - Remotes in a working clone:
@@ -162,7 +163,8 @@ tool aborts with "dyld: Library not loaded", find them with
 
 ### Updating from RenkuOS main
 
-Done once on 2026-11-25 by merging (not rebasing, so pushed history stays):
+Done on 2026-11-25 (711 commits) and 2026-12-02 (365 commits) by merging
+(not rebasing, so pushed history stays):
 
 ```
 git fetch origin
@@ -174,7 +176,12 @@ git merge --no-ff origin/main
 Watch for: new shared HID sources in `hid_shared/` that every HID driver
 Jamfile lists (the `apple_spi` Jamfile must list them too; last time
 `MouseReportDecoder.cpp`), and `drivers/input/Jamfile` conflicts.
-Build, test the nightly on the MacBook, then commit the merge.
+Also watch for fixes RenkuOS has made too: git merges them without a
+conflict, but the result can hold them twice (on 2026-12-02 the Bluetooth
+server's two Command Complete cases came twice and did not compile).
+Compare each RenkuOS file we edit (table below) with `origin/main`.
+Build, test the nightly on the MacBook, then commit the merge; keep a
+separate build fix as its own commit after it.
 
 ## Rules we work by
 
@@ -211,6 +218,11 @@ Build, test the nightly on the MacBook, then commit the merge.
   CodyCam's Video settings with the same controls as the Camera prefs.
 - Merged RenkuOS `main` (711 commits) on 2026-11-25; nightly tested on
   the MacBook, including a fresh install with the camera files built in.
+- Merged RenkuOS `main` again (365 commits, to `2b9cf5a15e`) on
+  2026-12-02 (`ccb3c2bf6f`): one Jamfile conflict, and RenkuOS now has
+  our Bluetooth server fix, so ours was dropped. Its new FAT filename code
+  did not build in fs_shell on macOS (size types); fixed in `53cb8233e6`,
+  worth offering RenkuOS. Nightly tested on the MacBook, no issues.
 - APFS, read-only (branch `apfs`, 5 commits; see apfs-readonly-design.md):
   containers and volumes, folders, files, symlinks, hard links, extended
   attributes, compressed files (every decmpfs type: LZVN, LZFSE, zlib,
@@ -263,7 +275,9 @@ Build, test the nightly on the MacBook, then commit the merge.
 
 ## Standalone drivers and edits to RenkuOS code
 
-Compared with RenkuOS main `7b0177e735` (the `macbook` merge base). Five
+Compared with RenkuOS main `7b0177e735`, the merge base before
+2026-12-02 (changed-files.txt is from then too; the merge base is now
+`2b9cf5a15e`). Five
 drivers are standalone: only new folders, plus the build registration (one
 `SubInclude` line in the parent `Jamfile`, `HaikuPackages`,
 `OptionalPackages`). They can go into any RenkuOS tree by copying their
@@ -275,7 +289,7 @@ folders and adding those lines.
 | Apple SPI keyboard and trackpad | `apple_spi_input.hpkg` | `bus_managers/spi/`, `busses/spi/pch/`, `drivers/input/apple_spi/`, `input_server/filters/media_keys/`, `headers/private/spi/spi.h` |
 | FaceTime HD camera | `facetimehd.hpkg` | `drivers/video/facetimehd/`, media add-on, Camera preferences, `facetimehd_capture` |
 | Apple SMC sensors | `apple_smc.hpkg` | `drivers/sensor/apple_smc/` |
-| Bluetooth on the LPSS UART | `broadcom_bluetooth.hpkg` | `drivers/bluetooth/bcm_uart/` (needs the bluetooth_server fix below to be usable) |
+| Bluetooth on the LPSS UART | `broadcom_bluetooth.hpkg` | `drivers/bluetooth/bcm_uart/` (needs RenkuOS's bluetooth_server from `2b9cf5a15e` on, or the fix below) |
 
 These changed existing RenkuOS code, so they must be merged into each
 tree's version of those files:
@@ -287,7 +301,8 @@ tree's version of those files:
 | Kaby Lake brightness | `intel_extreme` `mode.cpp` and the graphics `driver.cpp` |
 | EFI start-up fix | `boot/platform/efi/arch/x86_64/arch_start.cpp` |
 | FAT driver fixes | `file_systems/fat/kernel_interface.cpp` (`dosfs_mkdir`, `dosfs_open`) |
-| Bluetooth server fix | `servers/bluetooth/LocalDeviceImpl.cpp` (two replies) |
+| Bluetooth server fix | `servers/bluetooth/LocalDeviceImpl.cpp` (two replies); in RenkuOS `main` since the 2026-12-02 merge, so no longer an edit |
+| fs_shell size types | `headers/private/fs_shell/fssh_convertutf.h` (`53cb8233e6`; build fix on macOS) |
 
 Every edited file, with line counts: changed-files.txt.
 
