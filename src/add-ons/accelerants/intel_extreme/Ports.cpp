@@ -26,6 +26,7 @@
 #include "FlexibleDisplayInterface.h"
 #include "PanelFitter.h"
 #include "TigerLakePLL.h"
+#include "ValleyViewPLL.h"
 
 #include <new>
 
@@ -1184,6 +1185,38 @@ LVDSPort::IsConnected()
 			return false;
 		}
 		// TODO: Skip if eDP support
+
+		// Try EDID via GMBUS first
+		if (HasEDID())
+			return true;
+
+		// Fallback: use VESA EDID from bootloader
+		if (gInfo->shared_info->has_vesa_edid_info) {
+			TRACE("LVDS: Using VESA edid info\n");
+			memcpy(&fEDIDInfo, &gInfo->shared_info->vesa_edid_info,
+				sizeof(edid1_info));
+			if (fEDIDState != B_OK) {
+				fEDIDState = B_OK;
+				edid_dump(&fEDIDInfo);
+			}
+			return true;
+		}
+
+		// Fallback: VBT has valid panel data
+		if (gInfo->shared_info->got_vbt) {
+			TRACE("LVDS: No EDID, but force enabled as we have a VBT\n");
+			return true;
+		}
+
+		// Last resort: BIOS already enabled the port
+		if (registerValue & LVDS_PORT_EN) {
+			TRACE("LVDS: No EDID/VBT but port enabled by BIOS, "
+				"force connected\n");
+			return true;
+		}
+
+		TRACE("LVDS: PCH detected but no EDID/VBT and port not enabled\n");
+		return false;
 	} else if (gInfo->shared_info->device_type.Generation() <= 4) {
 		// Older generations don't have LVDS detection. If not mobile skip.
 		if (!gInfo->shared_info->device_type.IsMobile()) {
@@ -1528,18 +1561,27 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		link->Train(&target->timing, lanes);
 	}
 
-	pll_divisors divisors;
-	compute_pll_divisors(&target->timing, &divisors, false);
-
-	uint32 extraPLLFlags = 0;
-	if (gInfo->shared_info->device_type.Generation() >= 3)
-		extraPLLFlags |= DISPLAY_PLL_MODE_NORMAL | DISPLAY_PLL_2X_CLOCK;
-
 	// Program general pipe config
 	fPipe->Configure(target);
 
-	// Program pipe PLL's
-	fPipe->ConfigureClocks(divisors, target->timing.pixel_clock, extraPLLFlags);
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
+		// The Valleyview PLL and PHY sit behind the DPIO sideband.
+		status_t status = vlv_set_hdmi_clock(fPipe->Index(), PortIndex(),
+			_PortRegister(), target->timing.pixel_clock);
+		if (status != B_OK)
+			return status;
+	} else {
+		pll_divisors divisors;
+		compute_pll_divisors(&target->timing, &divisors, false);
+
+		uint32 extraPLLFlags = 0;
+		if (gInfo->shared_info->device_type.Generation() >= 3)
+			extraPLLFlags |= DISPLAY_PLL_MODE_NORMAL | DISPLAY_PLL_2X_CLOCK;
+
+		// Program pipe PLL's
+		fPipe->ConfigureClocks(divisors, target->timing.pixel_clock,
+			extraPLLFlags);
+	}
 
 	// Program target display mode
 	fPipe->ConfigureTimings(target);
@@ -1600,6 +1642,15 @@ HDMIPort::IsConnected()
 		return false;
 
 	return HasEDID();
+}
+
+
+uint32
+HDMIPort::MaxPixelClock()
+{
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV))
+		return VLV_HDMI_MAX_PIXEL_CLOCK;
+	return 0;
 }
 
 
