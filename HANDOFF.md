@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (merge). Read this first when continuing on another
+Last updated 2026-12-02 (battery, USB drive). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -16,12 +16,13 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     multi-CPU fix, camera, APFS (milestones 1-5, type 4, Unicode), Wi-Fi,
     microphone gain, Apple SMC sensors, FAT fixes, Bluetooth and the
     Bluetooth server fix. Then RenkuOS `main` merged in again
-    (`ccb3c2bf6f`, 2026-12-02) and the fs_shell fix it needs on macOS.
-    Tip: `53cb8233e6` "fs_shell: declare the UTF conversions with
-    fs_shell's size types". A nightly built from it was tested on the
-    MacBook with no issues (2026-12-02).
-  - Old local branches `apfs` and `apple-spi-input` in the working clone
-    are stale; everything in them is on `macbook`.
+    (`ccb3c2bf6f`, 2026-12-02), the fs_shell fix it needs on macOS, and
+    two fixes that bring the battery back after it. Tip: `0f38b2a7c3`
+    "acpi_battery: do not trust _STA on Apple hardware". A nightly built
+    from it was tested on the MacBook (2026-12-02): battery shown, no
+    other issues.
+  - The old local branches `apfs` and `apple-spi-input` were deleted on
+    2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
   - `origin` = https://github.com/RenkuOS/Source.git (read only for us)
   - `personal` = https://github.com/Drake3d/renkuos-macbook.git
@@ -153,7 +154,8 @@ and `generated.x86` (`i586-pc-haiku`), about 250 MB each, with
 
 Disk space: `/Volumes/Source` is an 18 GB image and fills up; on
 2026-11-25 builds failed with 112 MB free. Keep large test images
-elsewhere (the APFS ones are on "NEW FAT VOL" in `apfs-test/`).
+elsewhere (the APFS ones were on "NEW FAT VOL" until it was erased on
+2026-12-02; see "The USB drive").
 
 Build host gotcha (macOS): host tools under `generated.x86_64/objects/darwin`
 can stay linked to a library that is gone (in November they pointed at
@@ -223,6 +225,18 @@ separate build fix as its own commit after it.
   our Bluetooth server fix, so ours was dropped. Its new FAT filename code
   did not build in fs_shell on macOS (size types); fixed in `53cb8233e6`,
   worth offering RenkuOS. Nightly tested on the MacBook, no issues.
+- Battery back after that merge (`f476cf1aaa`, `0f38b2a7c3`): PowerStatus
+  said "no supported battery". Two RenkuOS changes from the merge check
+  a device's _STA and treat "not present" as final: the bus manager made
+  no node for such a device (`ef3b512997`) and acpi_battery marked such a
+  battery absent for good (`8782163075`). On Apple hardware the bus
+  manager answers _OSI("Darwin"), and the firmware then answers the
+  battery's _STA as for macOS (which reads the battery through the SMC),
+  while _BIF and _BST work. Now battery devices (PNP0C0A) always get a
+  node, and acpi_battery ignores _STA on Apple hardware (SMBIOS vendor,
+  as for _OSI). The _STA value itself was not read on the MacBook; the
+  fix rests on the battery working before the merge and on Linux. Tested
+  on the MacBook: battery shown. Worth offering RenkuOS.
 - APFS, read-only (branch `apfs`, 5 commits; see apfs-readonly-design.md):
   containers and volumes, folders, files, symlinks, hard links, extended
   attributes, compressed files (every decmpfs type: LZVN, LZFSE, zlib,
@@ -246,11 +260,13 @@ separate build fix as its own commit after it.
   798 keys, 33 temperatures, one fan; idle 42 C with the fan stopped, full
   load 82 C and 1380 rpm. Package `apple_smc.hpkg` (optional image
   package AppleSMC). Install it with pkgman (see below).
-- Hardware survey (2026-11-26, survey/survey.sh on "NEW FAT VOL"): the
+- Hardware survey (2026-11-26, survey/survey.sh on "NEW FAT VOL", lost
+  with the drive on 2026-12-02): the
   battery, AC adapter, lid, power button (ACPI drivers), ambient light
   sensor (acpi_als) and keyboard backlight (apple_spi) already work.
   Bluetooth was missing (now done, below); sleep still is (no system
-  suspend). List of planned drivers: planned-drivers.txt on the drive.
+  suspend). The list of planned drivers (planned-drivers.txt on the
+  drive) was lost with it.
 - Bluetooth (`eb5a1d7a42`, `3eb18cea42`, `a64f268c0d`, `dc95a9440d`,
   `f1047b0513`): the BCM4350's Bluetooth sits on the Intel LPSS UART
   URT0 (PCI 8086:9d27) as ACPI BLTH (BCM2E7C), not on USB. New driver
@@ -303,6 +319,7 @@ tree's version of those files:
 | FAT driver fixes | `file_systems/fat/kernel_interface.cpp` (`dosfs_mkdir`, `dosfs_open`) |
 | Bluetooth server fix | `servers/bluetooth/LocalDeviceImpl.cpp` (two replies); in RenkuOS `main` since the 2026-12-02 merge, so no longer an edit |
 | fs_shell size types | `headers/private/fs_shell/fssh_convertutf.h` (`53cb8233e6`; build fix on macOS) |
+| Battery on Macs | `bus_managers/acpi/Module.cpp` (`f476cf1aaa`), `drivers/power/acpi_battery/acpi_battery.cpp` (`0f38b2a7c3`) |
 
 Every edited file, with line counts: changed-files.txt.
 
@@ -392,7 +409,8 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    and 0xff ignored quietly) are in bluetooth-fixes-shelved.patch on this
    branch; built, not committed. On the MacBook the phone paired, but
    after a reboot Preferences listed no device; not yet explained (test 5,
-   bt-test/check6.sh on the USB drive, was not run). Check RenkuOS's
+   bt-test/check6.sh on the USB drive, was not run, and was lost with the
+   drive). Check RenkuOS's
    Bluetooth changes before picking this up again.
 9. GitHub Actions on this repository (2026-11-29): the inherited RenkuOS
    CI is set up and on again. `ci:` commit `796182f59a` builds x86_64 and
@@ -431,10 +449,24 @@ again (the test copies are gone with the 2026-11-26 image).
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
+## The USB drive ("NEW FAT VOL")
+
+Erased by mistake on 2026-12-02 and formatted again as FAT32 (MBR), named
+NEW FAT VOL: Haiku reads exFAT but cannot write it, and the MacBook saves
+syslogs and test results to this drive. Restored: firmware.bin and
+1571_01XX.dat at the top; `macbook-drivers/` with the six packages as of
+`53cb8233e6`, the camera and Wi-Fi firmware, a new install.sh (copies the
+firmware, installs the packages with pkgman) and README.txt; and
+battery-check.sh (saves the battery state to the drive). Lost: the old
+syslogs, bt-test (the Bluetooth test scripts and logs), survey/survey.sh,
+planned-drivers.txt, camera-test, the APFS test images and the copy of
+BOOTX64.EFI (each image build makes a new one).
+
 ## APFS test images
 
-On "NEW FAT VOL" in `apfs-test/` (plain, multi, stress, attrs, comp),
-with a README of MacBook test steps. `make_test_images.sh` in
+Were on "NEW FAT VOL" in `apfs-test/` (plain, multi, stress, attrs, comp),
+with a README of MacBook test steps, until the drive was erased; rebuild
+them when needed. `make_test_images.sh` in
 `src/tests/add-ons/kernel/file_systems/apfs/` rebuilds them on a Mac
 (comp.dmg by hand, as described there). Attach test images on the Mac
 only with `hdiutil attach -readonly`: a normal mount changes them.
