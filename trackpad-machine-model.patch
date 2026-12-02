@@ -1,0 +1,120 @@
+diff --git a/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.cpp b/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.cpp
+index 01a60c431f..5658a90c35 100644
+--- a/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.cpp
++++ b/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.cpp
+@@ -18,6 +18,7 @@
+ #include <string.h>
+ 
+ #include <kernel.h>
++#include <smbios.h>
+ #include <util/AutoLock.h>
+ 
+ #include "Driver.h"
+@@ -61,8 +62,59 @@ static const apple_touchpad_model kTouchpadModels[] = {
+ 	{ 0x06, -7456, -163, 7976, 9283 },	// MacBookPro13,3 14,3
+ };
+ 
+-// The 13 inch MacBook Pro, until the pad says what it is.
+-static const int kDefaultModel = 1;
++// The pad of each Mac with an SPI trackpad, by its SMBIOS product name,
++// so the size is right before the pad reports its model (and if it
++// reports one not listed above).
++static const struct {
++	const char*	machine;
++	uint8		model;
++} kMachineTouchpads[] = {
++	{ "MacBook8,1", 0x04 },
++	{ "MacBook9,1", 0x04 },
++	{ "MacBook10,1", 0x04 },
++	{ "MacBookPro13,1", 0x05 },
++	{ "MacBookPro13,2", 0x05 },
++	{ "MacBookPro14,1", 0x05 },
++	{ "MacBookPro14,2", 0x05 },
++	{ "MacBookPro13,3", 0x06 },
++	{ "MacBookPro14,3", 0x06 },
++};
++
++// Without a known machine: the 13 inch MacBook Pro.
++static const uint8 kFallbackModel = 0x05;
++
++
++static const apple_touchpad_model*
++find_model(uint8 modelNumber)
++{
++	for (size_t i = 0; i < B_COUNT_OF(kTouchpadModels); i++) {
++		if (kTouchpadModels[i].model == modelNumber)
++			return &kTouchpadModels[i];
++	}
++	return NULL;
++}
++
++
++//!	The pad model of this Mac, by its SMBIOS product name.
++static uint8
++machine_model(const char** _machine)
++{
++	*_machine = NULL;
++	smbios_module_info* smbios;
++	if (get_module(SMBIOS_MODULE_NAME, (module_info**)&smbios) != B_OK)
++		return kFallbackModel;
++
++	uint8 model = kFallbackModel;
++	for (size_t i = 0; i < B_COUNT_OF(kMachineTouchpads); i++) {
++		if (smbios->match_vendor_product(NULL, kMachineTouchpads[i].machine)) {
++			model = kMachineTouchpads[i].model;
++			*_machine = kMachineTouchpads[i].machine;
++			break;
++		}
++	}
++	put_module(SMBIOS_MODULE_NAME);
++	return model;
++}
+ 
+ 
+ AppleSPITouchpad::AppleSPITouchpad()
+@@ -84,8 +136,11 @@ AppleSPITouchpad::AppleSPITouchpad()
+ 	memset(fFingers, 0, sizeof(fFingers));
+ 	memset(fLastFingers, 0, sizeof(fLastFingers));
+ 
+-	const apple_touchpad_model& model = kTouchpadModels[kDefaultModel];
+-	SetModel(model.model);
++	const char* machine;
++	fMachineModel = machine_model(&machine);
++	if (machine != NULL)
++		TRACE_ALWAYS("%s: touchpad model 0x%02x\n", machine, fMachineModel);
++	SetModel(fMachineModel);
+ 
+ 	fQueueSem = create_sem(0, "apple_spi touchpad events");
+ 	fStatus = fQueueSem >= 0 ? B_OK : fQueueSem;
+@@ -142,15 +197,11 @@ AppleSPITouchpad::SetPublishPath(char* publishPath)
+ void
+ AppleSPITouchpad::SetModel(uint8 modelNumber)
+ {
+-	const apple_touchpad_model* model = NULL;
+-	for (size_t i = 0; i < B_COUNT_OF(kTouchpadModels); i++) {
+-		if (kTouchpadModels[i].model == modelNumber)
+-			model = &kTouchpadModels[i];
+-	}
++	const apple_touchpad_model* model = find_model(modelNumber);
+ 	if (model == NULL) {
+-		TRACE_ALWAYS("unknown touchpad model 0x%02x, using the 13 inch "
+-			"MacBook Pro size\n", modelNumber);
+-		model = &kTouchpadModels[kDefaultModel];
++		TRACE_ALWAYS("unknown touchpad model 0x%02x, using model 0x%02x "
++			"(this Mac's)\n", modelNumber, fMachineModel);
++		model = find_model(fMachineModel);
+ 	}
+ 
+ 	fMinX = model->minX;
+diff --git a/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.h b/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.h
+index de5e53d3a1..36169dad7a 100644
+--- a/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.h
++++ b/src/add-ons/kernel/drivers/input/apple_spi/AppleSPITouchpad.h
+@@ -77,6 +77,7 @@ private:
+ 			int32				fMinY;
+ 			int32				fMaxX;
+ 			int32				fMaxY;
++			uint8				fMachineModel;	// this Mac's pad model
+ 			uint32				fWidth;			// after dividing by fScale
+ 			uint32				fHeight;
+ 			int32				fScale;

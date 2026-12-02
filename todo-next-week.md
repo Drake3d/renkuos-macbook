@@ -1,0 +1,63 @@
+# RenkuOS on the MacBookPro14,1 — to do, week of 2026-11-30
+
+Ordered so that each day starts with what is quick or needed by later
+items. GitHub issue numbers are on github.com/Drake3d/renkuos-macbook.
+"MacBook" means a test round on the machine (USB drive in, results back).
+
+## Monday — check the weekend's automation, small loose ends
+
+- [ ] Check the first scheduled nightly (05:00 UTC): it passed and the
+      "nightly" release on GitHub has both images.
+- [ ] Check the weekly `toolchain` run (Monday 04:17 UTC) passed too.
+- [ ] USB drive: fix the one line in `macbook-drivers/README.txt` that
+      still says "wifi branch"; decide whether to delete the old
+      `macbook-drivers.zip` in the drive's top folder.
+- [ ] Delete the stale local branches `apfs` and `apple-spi-input`
+      (everything in them is on `macbook`).
+- [ ] Notes: link each open item in HANDOFF.md to its GitHub issue
+      (#4–#20).
+
+## Tuesday — quick MacBook checks that close issues
+
+- [ ] #12 FAT: overwrite a file on the USB drive mounted read-only;
+      expect "Read-only file system", no crash. Closes the issue if so.
+- [ ] #14 Bluetooth: pair a Bluetooth mouse or keyboard, if one is at
+      hand, and use it (bluetooth_hid).
+- [ ] #8 Speakers: nothing to do unless it happens again; if it does,
+      Media preferences > Restart media services, then save the syslog.
+
+## Wednesday — RenkuOS Bluetooth stack fixes (small, one MacBook round)
+
+- [ ] #17 Find why the paired phone's link key was not kept after the
+      Bluetooth server restarted; fix it.
+- [ ] #16 Answer L2CAP's information request for extended features.
+- [ ] #18 Decode (or quietly ignore) event 0x3d and Broadcom's vendor
+      event in the server.
+- [ ] Test all three together: pair the phone, restart the server,
+      reconnect without pairing again; no "unhandled" lines in the log.
+
+## Thursday — tidy-ups
+
+- [ ] #19 Split `bcm_uart.cpp` (1,210 lines): serial port code in its
+      own file. No change in behaviour; one MacBook round to confirm.
+- [ ] #13 Look into the package daemon not activating packages copied
+      in with `cp` (it reads them while still being copied).
+- [ ] Commit, push, update notes and close the issues done this week.
+
+## Friday — choose the next bigger piece
+
+- [ ] Decide on the next larger project and plan it:
+      - #9 APFS sealed volumes (macOS 11+ System volumes), or
+      - #15 Bluetooth audio (SCO), or
+      - #4 Wi-Fi on a Raspberry Pi (needs a Pi), or
+      - preparing work to offer RenkuOS (needs the "no pull requests to
+        RenkuOS" rule in HANDOFF.md changed first; leave the x86-only CI
+        commit 796182f59a out).
+- [ ] New image from `macbook` at the end of the week if anything
+      changed, and install it.
+
+## Parked (no action planned)
+
+- #5 32-bit gcc2 build (needs Linux), #7 sleep (needs system suspend),
+  #6 CodyCam window and #20 trackpad size (shelved by choice),
+  #10 FileVault and #11 APFS write support (large).

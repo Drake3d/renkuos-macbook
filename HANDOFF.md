@@ -41,20 +41,37 @@ other machines), and adds the camera files only if it finds them:
 
 ```
 # Personal build settings (git-ignored).
+#
+# Every image built with this file contains all the MacBook work, so the
+# same image can be tested on this MacBook and on other machines. On other
+# hardware the drivers simply find nothing to drive.
+#
+# Already part of every image (no setting needed): the CS8409 speakers,
+# headphone jack and microphones (hda), Kaby Lake brightness
+# (intel_extreme), and the EFI start-up fix.
 
-# Optional packages built from this tree; add new ones here.
+
+# Optional packages built from this tree. When a new driver or feature gets
+# a package of its own (build/jam/packages/<Name>, listed in
+# build/jam/HaikuPackages and build/jam/OptionalPackages), add its name
+# here.
 local personalPackages =
 	AppleSMC		# Apple SMC sensors: temperatures and fan speeds
 	AppleSPIInput	# MacBook SPI keyboard and trackpad, media and volume keys
 	FaceTimeHD		# FaceTime HD camera: driver, media add-on, Camera prefs
 	APFS			# read-only Apple File System driver
-	BroadcomWifi	# BCM4350 PCIe Wi-Fi
+	BroadcomBluetooth	# BCM4350 Bluetooth on the LPSS UART
+	BroadcomWifi	# BCM4350 PCIe Wi-Fi (work in progress)
 	;
 AddOptionalHaikuImagePackages $(personalPackages) ;
 
-# Apple's camera files, for personal test images only; never committed.
-# Set RENKU_FTHD_FILES to the folder holding fthd-extract/firmware.bin and
-# setfile-extract/1571_01XX.dat if it is not /Volumes/Source/working.
+
+# Apple's FaceTime HD camera firmware and set file, for personal test images
+# only; never committed. They are added only if they are present, so this
+# file also works on a computer that does not have them. Point
+# RENKU_FTHD_FILES at another folder (an environment variable when running
+# jam) if they live elsewhere; the folder must contain
+# fthd-extract/firmware.bin and setfile-extract/1571_01XX.dat.
 local fthdWorking = $(RENKU_FTHD_FILES:E=/Volumes/Source/working) ;
 local fthdFirmware = [ Glob $(fthdWorking)/fthd-extract : firmware.bin ] ;
 local fthdSetFile = [ Glob $(fthdWorking)/setfile-extract : 1571_01XX.dat ] ;
@@ -66,9 +83,10 @@ if $(fthdFirmware) && $(fthdSetFile) {
 		"$(fthdWorking); the image will not include it." ;
 }
 
+
 # Broadcom's BCM4350 Wi-Fi firmware from a linux-firmware checkout, for
-# personal test images only; never committed. Set RENKU_LINUX_FIRMWARE if
-# the checkout is not /Volumes/Source/linux-firmware.
+# personal test images only; never committed. Added only if present. Point
+# RENKU_LINUX_FIRMWARE at the checkout if it is not next to the source tree.
 local linuxFirmware = $(RENKU_LINUX_FIRMWARE:E=/Volumes/Source/linux-firmware) ;
 local brcmFirmware = [ Glob $(linuxFirmware)/brcm
 	: brcmfmac4350c2-pcie.bin brcmfmac4350-pcie.bin ] ;
@@ -322,7 +340,7 @@ them.
    protected by hashes instead; data volumes are not sealed. FileVault
    volumes; write support. Snapshots were skipped by choice (unlikely to
    be needed on RenkuOS); the started code (listing them at mount, a
-   "snapshot=" mount option) is in working/apfs-snapshots-shelved.patch,
+   "snapshot=" mount option) is in apfs-snapshots-shelved.patch on this branch,
    untested: macOS will not create snapshots on disk images, even as root
    (fs_snapshot_create needs an Apple entitlement).
 6. FAT driver (RenkuOS's own code): the two panics fixed in `c680fd5d2a`
@@ -356,7 +374,7 @@ them.
 10. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
    model (all nine SPI MacBooks mapped to their pads) instead of assuming
    the 13 inch pad until the pad reports itself; built, not tested;
-   working/trackpad-machine-model.patch.
+   trackpad-machine-model.patch on this branch.
 
 Done since the merge check list: the input selector and display moves
 work on the merged tree, and the MacBook runs the packaged hda and fat
@@ -367,6 +385,9 @@ again (the test copies are gone with the 2026-11-26 image).
 - camera-facetimehd-design.md: camera hardware, sources, phase results.
 - sound-cs8409-design.md: CS8409 audio design and provenance.
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
+- todo-next-week.md: the to-do list for the week of 2026-11-30.
+- apfs-snapshots-shelved.patch, trackpad-machine-model.patch: shelved
+  changes (`git apply` them on `macbook` to pick them up again).
 - changed-files.txt: every existing RenkuOS file we changed, with line
   counts, grouped by feature.
 - codycam-settings-plan.md: shelved plan for CodyCam's settings window.

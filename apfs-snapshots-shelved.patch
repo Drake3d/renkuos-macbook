@@ -1,0 +1,349 @@
+diff --git a/src/add-ons/kernel/file_systems/apfs/Volume.cpp b/src/add-ons/kernel/file_systems/apfs/Volume.cpp
+index 9a78370b60..a0acb518a1 100644
+--- a/src/add-ons/kernel/file_systems/apfs/Volume.cpp
++++ b/src/add-ons/kernel/file_systems/apfs/Volume.cpp
+@@ -14,6 +14,7 @@
+ #include <DeviceOpener.h>
+ 
+ #include "BTree.h"
++#include "Inode.h"
+ #include "ObjectMap.h"
+ 
+ 
+@@ -48,7 +49,8 @@ Volume::Volume(fs_volume* volume)
+ 	fDevice(-1),
+ 	fSuperBlock(NULL),
+ 	fObjectMap(NULL),
+-	fFileSystemTree(NULL)
++	fFileSystemTree(NULL),
++	fSnapshotID(0)
+ {
+ 	memset(&fInfo, 0, sizeof(fInfo));
+ }
+@@ -88,29 +90,164 @@ Volume::_ListVolumes()
+ }
+ 
+ 
+-status_t
+-Volume::_ChooseVolume(const char* args, uint32* _index)
++/*!	Copies the value of mount parameter \a name ("name=value", separated
++	by spaces, commas or semicolons) to \a buffer. The FS shell mounts
++	without parameters and reads \a environment instead.
++*/
++static const char*
++get_mount_option(const char* args, const char* name, const char* environment,
++	char* buffer, size_t bufferSize)
+ {
+-	// Mount parameter "volume=<index or name>".
+-	const char* wanted = NULL;
+-	char buffer[APFS_VOLNAME_LEN];
+ 	if (args != NULL) {
+-		const char* option = strstr(args, "volume=");
+-		if (option != NULL) {
+-			option += strlen("volume=");
+-			size_t length = strcspn(option, " ,;");
+-			if (length >= sizeof(buffer))
+-				length = sizeof(buffer) - 1;
+-			memcpy(buffer, option, length);
+-			buffer[length] = '\0';
+-			wanted = buffer;
++		size_t nameLength = strlen(name);
++		const char* option = args;
++		while ((option = strstr(option, name)) != NULL) {
++			if ((option == args || strchr(" ,;", option[-1]) != NULL)
++				&& option[nameLength] == '=') {
++				option += nameLength + 1;
++				size_t length = strcspn(option, " ,;");
++				if (length >= bufferSize)
++					length = bufferSize - 1;
++				memcpy(buffer, option, length);
++				buffer[length] = '\0';
++				return buffer;
++			}
++			option += nameLength;
+ 		}
+ 	}
+ #ifdef FS_SHELL
+-	// The FS shell mounts without parameters.
+-	if (wanted == NULL)
+-		wanted = getenv("APFS_VOLUME");
++	const char* value = getenv(environment);
++	if (value != NULL) {
++		strlcpy(buffer, value, bufferSize);
++		return buffer;
++	}
++#else
++	(void)environment;
+ #endif
++	return NULL;
++}
++
++
++/*!	Writes "YYYY-MM-DD hh:mm UTC" for an APFS time (nanoseconds since
++	1970-01-01 UTC).
++*/
++static void
++format_time(uint64 nanoseconds, char* buffer, size_t bufferSize)
++{
++	int64 seconds = nanoseconds / 1000000000;
++	int64 days = seconds / 86400;
++	int64 rest = seconds % 86400;
++
++	// Days to a civil date (Howard Hinnant's algorithm).
++	days += 719468;
++	int64 era = days / 146097;
++	int64 dayOfEra = days - era * 146097;
++	int64 yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524
++		- dayOfEra / 146096) / 365;
++	int64 dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4
++		- yearOfEra / 100);
++	int64 monthIndex = (5 * dayOfYear + 2) / 153;
++	int day = dayOfYear - (153 * monthIndex + 2) / 5 + 1;
++	int month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
++	int64 year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
++
++	snprintf(buffer, bufferSize, "%04d-%02d-%02d %02d:%02d UTC", (int)year,
++		month, day, (int)(rest / 3600), (int)(rest % 3600 / 60));
++}
++
++
++/*!	Lists the volume's snapshots in the syslog and, if \a wanted is given
++	(a snapshot name or transaction id), finds that snapshot.
++*/
++status_t
++Volume::_FindSnapshots(const char* wanted, apfs_xid_t* _xid,
++	apfs_paddr_t* _superBlock)
++{
++	if (fSuperBlock->SnapshotTree() == 0 || fSuperBlock->SnapshotCount() == 0)
++		return B_ENTRY_NOT_FOUND;
++
++	BTree tree(&fContainer, fObjectMap, fContainer.TransactionID());
++	status_t status = tree.SetTo(fSuperBlock->SnapshotTree(),
++		fSuperBlock->SnapshotTreeType(), APFS_OBJECT_TYPE_SNAPMETATREE);
++	if (status != B_OK) {
++		ERROR("volume \"%s\": cannot read its snapshot tree: %s\n",
++			fInfo.name, strerror(status));
++		return status;
++	}
++	BTreeIterator iterator(&tree);
++	status = iterator.InitCheck();
++	if (status != B_OK)
++		return status;
++
++	// Snapshot records come first (object id = transaction id), then the
++	// name records (object id ~0).
++	apfs_j_key start;
++	start.Set(0, APFS_TYPE_ANY);
++	status = iterator.Seek(&start, apfs_compare_j_key, NULL);
++	if (status != B_OK)
++		return status;
++
++	char* end;
++	unsigned long long wantedID = wanted != NULL ? strtoull(wanted, &end, 10)
++		: 0;
++	bool byID = wanted != NULL && end != wanted && *end == '\0';
++	bool found = false;
++
++	while (true) {
++		const uint8* key;
++		const uint8* value;
++		uint16 keyLength;
++		uint16 valueLength;
++		status = iterator.GetNext(&key, &keyLength, &value, &valueLength);
++		if (status != B_OK)
++			break;
++		if (keyLength < sizeof(apfs_j_key))
++			continue;
++		const apfs_j_key* header = (const apfs_j_key*)key;
++		if (header->Type() != APFS_TYPE_SNAP_METADATA)
++			continue;
++		if (valueLength < sizeof(apfs_j_snap_metadata_val))
++			continue;
++
++		const apfs_j_snap_metadata_val* snapshot
++			= (const apfs_j_snap_metadata_val*)value;
++		char name[APFS_VOLNAME_LEN];
++		size_t nameLength = min_c((size_t)snapshot->NameLength(),
++			(size_t)(valueLength - sizeof(apfs_j_snap_metadata_val)));
++		nameLength = min_c(nameLength, sizeof(name) - 1);
++		memcpy(name, snapshot->name, nameLength);
++		name[nameLength] = '\0';
++
++		char made[32];
++		format_time(snapshot->CreateTime(), made, sizeof(made));
++		apfs_xid_t xid = header->ObjectID();
++		INFORM("  snapshot \"%s\": transaction %" B_PRIu64 ", made %s%s\n",
++			name, xid, made,
++			(snapshot->Flags() & APFS_SNAP_META_PENDING_DATALESS) != 0
++				? ", dataless (cannot be read)" : "");
++
++		if (wanted != NULL && !found
++			&& ((byID && wantedID == xid) || strcmp(wanted, name) == 0)
++			&& (snapshot->Flags() & APFS_SNAP_META_PENDING_DATALESS) == 0) {
++			*_xid = xid;
++			*_superBlock = snapshot->SuperBlock();
++			found = true;
++		}
++	}
++
++	if (status != B_ENTRY_NOT_FOUND)
++		return status;
++	return found || wanted == NULL ? B_OK : B_ENTRY_NOT_FOUND;
++}
++
++
++status_t
++Volume::_ChooseVolume(const char* args, uint32* _index)
++{
++	// Mount parameter "volume=<index or name>".
++	char buffer[APFS_VOLNAME_LEN];
++	const char* wanted = get_mount_option(args, "volume", "APFS_VOLUME",
++		buffer, sizeof(buffer));
+ 
+ 	uint32 count = fContainer.CountVolumes();
+ 	int32 fallback = -1;
+@@ -229,8 +366,43 @@ Volume::Mount(const char* deviceName, uint32 flags, const char* args)
+ 		return status;
+ 	}
+ 
++	// Mount parameter "snapshot=<name or transaction id>": the volume as
++	// it was then. Its superblock copy has the file-system tree of that
++	// time; the tree's nodes are looked up in the live object map at the
++	// snapshot's transaction (the map keeps their older versions).
++	char wantedSnapshot[APFS_VOLNAME_LEN];
++	const char* wanted = get_mount_option(args, "snapshot", "APFS_SNAPSHOT",
++		wantedSnapshot, sizeof(wantedSnapshot));
++	apfs_xid_t treeID = fContainer.TransactionID();
++	apfs_xid_t snapshotID = 0;
++	apfs_paddr_t snapshotSuperBlock = 0;
++	status = _FindSnapshots(wanted, &snapshotID, &snapshotSuperBlock);
++	if (wanted != NULL) {
++		if (status != B_OK) {
++			ERROR("volume \"%s\": no snapshot \"%s\" that can be read\n",
++				fInfo.name, wanted);
++			return B_ENTRY_NOT_FOUND;
++		}
++		status = fContainer.ReadObject(snapshotSuperBlock, fSuperBlock,
++			APFS_OBJECT_TYPE_FS);
++		if (status == B_OK && fSuperBlock->Magic() != APFS_MAGIC)
++			status = B_BAD_DATA;
++		if (status != B_OK) {
++			ERROR("volume \"%s\": cannot read snapshot \"%s\": %s\n",
++				fInfo.name, wanted, strerror(status));
++			return status;
++		}
++		treeID = snapshotID;
++		fSnapshotID = snapshotID;
++
++		// Tell the snapshot from the live volume by name.
++		size_t length = strlen(fInfo.name);
++		snprintf(fInfo.name + length, sizeof(fInfo.name) - length, " (%s)",
++			wanted);
++	}
++
+ 	fFileSystemTree = new(std::nothrow) BTree(&fContainer, fObjectMap,
+-		fContainer.TransactionID());
++		treeID);
+ 	if (fFileSystemTree == NULL)
+ 		return B_NO_MEMORY;
+ 	status = fFileSystemTree->SetTo(fSuperBlock->RootTree(),
+@@ -241,6 +413,10 @@ Volume::Mount(const char* deviceName, uint32 flags, const char* args)
+ 		return status;
+ 	}
+ 
++	if (fSnapshotID != 0) {
++		INFORM("mounted snapshot at transaction %" B_PRIu64 " of volume %"
++			B_PRIu32 "\n", fSnapshotID, index);
++	}
+ 	INFORM("mounted volume %" B_PRIu32 " \"%s\" read-only: %" B_PRIu64
+ 		" files, %" B_PRIu64 " directories, %" B_PRIu64 " symlinks, %"
+ 		B_PRIu64 " snapshots; file-system tree has %" B_PRIu64 " records "
+diff --git a/src/add-ons/kernel/file_systems/apfs/Volume.h b/src/add-ons/kernel/file_systems/apfs/Volume.h
+index 5183b922b9..9e30978a8b 100644
+--- a/src/add-ons/kernel/file_systems/apfs/Volume.h
++++ b/src/add-ons/kernel/file_systems/apfs/Volume.h
+@@ -43,11 +43,16 @@ public:
+ 			bool				IsCaseSensitive() const;
+ 			BTree*				FileSystemTree() const
+ 									{ return fFileSystemTree; }
++			// The snapshot mounted instead of the live volume, or 0.
++			apfs_xid_t			SnapshotID() const { return fSnapshotID; }
+ 
+ private:
+ 			status_t			_ChooseVolume(const char* args,
+ 									uint32* _index);
+ 			void				_ListVolumes();
++			status_t			_FindSnapshots(const char* wanted,
++									apfs_xid_t* _xid,
++									apfs_paddr_t* _superBlock);
+ 
+ 			fs_volume*			fFSVolume;
+ 			int					fDevice;
+@@ -56,6 +61,7 @@ private:
+ 			apfs_superblock*	fSuperBlock;
+ 			ObjectMap*			fObjectMap;
+ 			BTree*				fFileSystemTree;
++			apfs_xid_t			fSnapshotID;
+ };
+ 
+ 
+diff --git a/src/add-ons/kernel/file_systems/apfs/apfs.h b/src/add-ons/kernel/file_systems/apfs/apfs.h
+index e330ae5b86..f8a105502f 100644
+--- a/src/add-ons/kernel/file_systems/apfs/apfs.h
++++ b/src/add-ons/kernel/file_systems/apfs/apfs.h
+@@ -552,6 +552,10 @@ struct apfs_superblock {
+ 	apfs_oid_t ObjectMap() const { return B_LENDIAN_TO_HOST_INT64(omap_oid); }
+ 	apfs_oid_t RootTree() const
+ 		{ return B_LENDIAN_TO_HOST_INT64(root_tree_oid); }
++	uint32	SnapshotTreeType() const
++		{ return B_LENDIAN_TO_HOST_INT32(snap_meta_tree_type); }
++	apfs_oid_t SnapshotTree() const
++		{ return B_LENDIAN_TO_HOST_INT64(snap_meta_tree_oid); }
+ 	uint64	FileCount() const { return B_LENDIAN_TO_HOST_INT64(num_files); }
+ 	uint64	DirectoryCount() const
+ 		{ return B_LENDIAN_TO_HOST_INT64(num_directories); }
+@@ -606,6 +610,32 @@ struct apfs_j_key {
+ 			| ((uint64)type << APFS_OBJ_TYPE_SHIFT)); }
+ } _PACKED;
+ 
++// "j_snap_metadata_val_t": a snapshot, keyed by j_key_t with its
++// transaction id as object id and type APFS_TYPE_SNAP_METADATA. ("Snapshot
++// Metadata")
++struct apfs_j_snap_metadata_val {
++	uint64	extentref_tree_oid;
++	uint64	sblock_oid;
++	uint64	create_time;
++	uint64	change_time;
++	uint64	inum;
++	uint32	extentref_tree_type;
++	uint32	flags;
++	uint16	name_len;
++	uint8	name[0];
++
++	apfs_paddr_t SuperBlock() const
++		{ return B_LENDIAN_TO_HOST_INT64(sblock_oid); }
++	uint64	CreateTime() const
++		{ return B_LENDIAN_TO_HOST_INT64(create_time); }
++	uint32	Flags() const { return B_LENDIAN_TO_HOST_INT32(flags); }
++	uint16	NameLength() const { return B_LENDIAN_TO_HOST_INT16(name_len); }
++} _PACKED;
++
++// "snap_meta_flags"
++#define APFS_SNAP_META_PENDING_DATALESS		0x00000001
++#define APFS_SNAP_META_MERGE_IN_PROGRESS	0x00000002
++
+ // "j_inode_flags" (internal_flags)
+ #define APFS_INODE_IS_APFS_PRIVATE		0x00000001
+ #define APFS_INODE_HAS_SECURITY_EA		0x00000040
+diff --git a/src/add-ons/kernel/file_systems/apfs/system_dependencies.h b/src/add-ons/kernel/file_systems/apfs/system_dependencies.h
+index 30400632d4..d19da26385 100644
+--- a/src/add-ons/kernel/file_systems/apfs/system_dependencies.h
++++ b/src/add-ons/kernel/file_systems/apfs/system_dependencies.h
+@@ -30,6 +30,7 @@
+ #include <fcntl.h>
+ #include <new>
+ #include <stddef.h>
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/stat.h>
