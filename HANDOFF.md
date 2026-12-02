@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (battery, USB drive). Read this first when continuing on another
+Last updated 2026-12-02 (Time Machine APFS test). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -380,7 +380,9 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    be needed on RenkuOS); the started code (listing them at mount, a
    "snapshot=" mount option) is in apfs-snapshots-shelved.patch on this branch,
    untested: macOS will not create snapshots on disk images, even as root
-   (fs_snapshot_create needs an Apple entitlement).
+   (fs_snapshot_create needs an Apple entitlement). A way to test them
+   now: a finished Time Machine backup on the "APFS Test" drive is a
+   snapshot (see "Time Machine test drive").
    Issues: [#9](https://github.com/Drake3d/renkuos-macbook/issues/9), [#10](https://github.com/Drake3d/renkuos-macbook/issues/10), [#11](https://github.com/Drake3d/renkuos-macbook/issues/11).
 6. FAT driver (RenkuOS's own code): the two panics fixed in `c680fd5d2a`
    were tested on the MacBook except for overwriting a file on a volume
@@ -461,6 +463,41 @@ battery-check.sh (saves the battery state to the drive). Lost: the old
 syslogs, bt-test (the Bluetooth test scripts and logs), survey/survey.sh,
 planned-drivers.txt, camera-test, the APFS test images and the copy of
 BOOTX64.EFI (each image build makes a new one).
+
+## Time Machine test drive ("APFS Test")
+
+A 32 GB USB drive (SanDisk), APFS container with one volume "APFS Test",
+role Backup, case-sensitive; macOS mounts it as "APFS Test 1". It holds
+the first Time Machine backup of the M1 Mac, stopped after 1.2 GB on
+2026-12-02, so it has no snapshot: the files sit in
+`2026-12-02-154009.inprogress/Data/...` (a mirror of the Mac's data
+volume, mostly /usr/local). Time Machine is set back as before (no
+destination, no exclusions).
+
+Tested on 2026-12-02 with the APFS driver in apfs_shell on the Mac, from
+`/Volumes/Source/working/tm-test/` (not in git): apfs-check.sh (mount and
+list) and apfs-extract.sh (copy everything out); both need sudo. The
+driver mounted it (9194 files, 624 folders, 253 symlinks, 0 snapshots)
+and copied all 1.2 GB out in 33 s with no error; all 9090 files whose
+originals the user can read are identical to them, all 253 symlinks
+match, an owner-only folder kept its mode. Not yet tried on the MacBook.
+
+Two things learned:
+- Run apfs_shell on `/dev/diskN`, not `/dev/rdiskN`: macOS's raw devices
+  refuse reads that are not whole sectors, and apfs_shell's file cache
+  asks for the exact bytes of a file's last part ("Invalid argument" on
+  the first file). Haiku's file cache reads whole pages, so the driver on
+  RenkuOS is not affected.
+- The driver logs "container (7456758 blocks) is larger than the device
+  (30540464640 bytes)", 2.4 MB short, while diskutil gives the partition
+  as exactly the container's size: probably apfs_shell measuring the
+  device short. Harmless so far; check on the MacBook.
+
+A small, complete Time Machine backup (to get a real snapshot) did not
+work by script: `tmutil addexclusion -p` for 129 paths was accepted and
+`tmutil isexcluded` agreed, but backupd still planned all 857 GB. Exclude
+folders by hand in Time Machine's Options instead, and stop the backup
+once it is done.
 
 ## APFS test images
 
