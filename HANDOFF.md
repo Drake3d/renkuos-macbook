@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (Time Machine APFS test). Read this first when continuing on another
+Last updated 2026-12-02 (APFS test drive retired). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -466,7 +466,8 @@ BOOTX64.EFI (each image build makes a new one).
 
 ## Time Machine test drive ("APFS Test")
 
-A 32 GB USB drive (SanDisk), APFS container with one volume "APFS Test",
+Retired 2026-12-02: the stick went bad (see the end of this section).
+It was a 32 GB USB drive (SanDisk), APFS container with one volume "APFS Test",
 role Backup, case-sensitive; macOS mounts it as "APFS Test 1". It holds
 the first Time Machine backup of the M1 Mac, stopped after 1.2 GB on
 2026-12-02, so it has no snapshot: the files sit in
@@ -480,7 +481,15 @@ list) and apfs-extract.sh (copy everything out); both need sudo. The
 driver mounted it (9194 files, 624 folders, 253 symlinks, 0 snapshots)
 and copied all 1.2 GB out in 33 s with no error; all 9090 files whose
 originals the user can read are identical to them, all 253 symlinks
-match, an owner-only folder kept its mode. Not yet tried on the MacBook.
+match, an owner-only folder kept its mode.
+
+On the MacBook (2026-12-02) the stick was not recognised at all, and the
+user found the stick itself bad: shelved until a new drive. For the next
+one: make a fresh Time Machine backup on it (excluding folders by hand),
+then run `apfs-tm-test/run.sh` on the FAT drive on the MacBook (mounts it
+read-only, counts, and saves a SHA-256 of every file and every symlink
+target to compare with the originals on the Mac). Make run.sh save its
+output when the mount fails too; now it only prints it.
 
 Two things learned:
 - Run apfs_shell on `/dev/diskN`, not `/dev/rdiskN`: macOS's raw devices
@@ -491,7 +500,8 @@ Two things learned:
 - The driver logs "container (7456758 blocks) is larger than the device
   (30540464640 bytes)", 2.4 MB short, while diskutil gives the partition
   as exactly the container's size: probably apfs_shell measuring the
-  device short. Harmless so far; check on the MacBook.
+  device short, or a sign of the stick going bad. Recheck with the new
+  drive.
 
 A small, complete Time Machine backup (to get a real snapshot) did not
 work by script: `tmutil addexclusion -p` for 129 paths was accepted and
