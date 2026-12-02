@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-11-26. Read this first when continuing on another
+Last updated 2026-12-02. Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -317,6 +317,8 @@ them.
 
 ## Open items
 
+Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
+
 1. Wi-Fi: test on a Raspberry Pi 4/400 (the SDIO side now uses
    brcmf_chip.cpp). On 2026-11-26 it built for arm64 with no warnings and
    every kernel symbol it uses resolves against the arm64 kernel.so; not
@@ -328,12 +330,16 @@ them.
    sleep (RenkuOS has no system suspend). For speed tests use
    cdn.kernel.org: Cloudflare's __down sends curl 1 byte and
    speedtest.tele2.net did not answer.
+   Issues: [#4](https://github.com/Drake3d/renkuos-macbook/issues/4), [#5](https://github.com/Drake3d/renkuos-macbook/issues/5).
 2. CodyCam's Video settings use the generic media theme window; making it
    look like the Camera prefs needs a CodyCam change, shelved by choice
    (codycam-settings-plan.md).
+   Issue: [#6](https://github.com/Drake3d/renkuos-macbook/issues/6).
 3. Camera: sleep and wake (needs system suspend, which RenkuOS lacks).
+   Issue: [#7](https://github.com/Drake3d/renkuos-macbook/issues/7).
 4. Speakers sometimes silent until a reboot (seen once): on recurrence,
    try Media preferences > Restart media services and save the syslog.
+   Issue: [#8](https://github.com/Drake3d/renkuos-macbook/issues/8).
 5. APFS: sealed volumes (every macOS 11+ System volume, and the cryptex
    images in Preboot) do not mount: their file-system tree nodes fail the
    checksum check ("bad checksum in block ..."), as sealed trees are
@@ -343,15 +349,18 @@ them.
    "snapshot=" mount option) is in apfs-snapshots-shelved.patch on this branch,
    untested: macOS will not create snapshots on disk images, even as root
    (fs_snapshot_create needs an Apple entitlement).
+   Issues: [#9](https://github.com/Drake3d/renkuos-macbook/issues/9), [#10](https://github.com/Drake3d/renkuos-macbook/issues/10), [#11](https://github.com/Drake3d/renkuos-macbook/issues/11).
 6. FAT driver (RenkuOS's own code): the two panics fixed in `c680fd5d2a`
    were tested on the MacBook except for overwriting a file on a volume
    mounted read-only, the exact case of the second panic. Images before
    `c680fd5d2a` still have both panics: do not mkdir -p or overwrite
    files on FAT drives with them (dragging in Tracker is safe).
+   Issue: [#12](https://github.com/Drake3d/renkuos-macbook/issues/12).
 7. Installing a package by copying it into /boot/system/packages can
    fail: the package daemon may read it while it is still being copied
    ("failed to init package for file") and never activates it. Use
    `pkgman install <file>.hpkg` (macbook-drivers/install.sh does).
+   Issue: [#13](https://github.com/Drake3d/renkuos-macbook/issues/13).
 8. Bluetooth: not tried yet: a Bluetooth mouse or keyboard
    (bluetooth_hid), audio (SCO is not supported by bcm_uart). RenkuOS's
    own gaps seen in the tests: L2CAP does not answer an information
@@ -360,6 +369,7 @@ them.
    0x3d; a paired phone had to pair again after the test scripts
    restarted the server (the link key may not be saved). bcm_uart.cpp is
    1210 lines; splitting the serial port code out would read better.
+   Issues: [#14](https://github.com/Drake3d/renkuos-macbook/issues/14), [#15](https://github.com/Drake3d/renkuos-macbook/issues/15), [#16](https://github.com/Drake3d/renkuos-macbook/issues/16), [#17](https://github.com/Drake3d/renkuos-macbook/issues/17), [#18](https://github.com/Drake3d/renkuos-macbook/issues/18), [#19](https://github.com/Drake3d/renkuos-macbook/issues/19).
 9. GitHub Actions on this repository (2026-11-29): the inherited RenkuOS
    CI is set up and on again. `ci:` commit `796182f59a` builds x86_64 and
    x86_gcc2h only (no arm64; leave that commit out of anything offered
@@ -371,10 +381,12 @@ them.
    images use CI's own UserBuildConfig: no personal packages, no
    firmware. If the nightly fails at "Brand the build" again, newer hrev
    tags from RenkuOS may be needed here.
+   No issue: CI set-up notes only.
 10. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
    model (all nine SPI MacBooks mapped to their pads) instead of assuming
    the 13 inch pad until the pad reports itself; built, not tested;
    trackpad-machine-model.patch on this branch.
+   Issue: [#20](https://github.com/Drake3d/renkuos-macbook/issues/20) (closed).
 
 Done since the merge check list: the input selector and display moves
 work on the merged tree, and the MacBook runs the packaged hda and fat

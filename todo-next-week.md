@@ -6,15 +6,15 @@ items. GitHub issue numbers are on github.com/Drake3d/renkuos-macbook.
 
 ## Monday — check the weekend's automation, small loose ends
 
-- [ ] Check the first scheduled nightly (05:00 UTC): it passed and the
+- [x] Check the first scheduled nightly (05:00 UTC): it passed and the
       "nightly" release on GitHub has both images.
-- [ ] Check the weekly `toolchain` run (Monday 04:17 UTC) passed too.
-- [ ] USB drive: fix the one line in `macbook-drivers/README.txt` that
+- [x] Check the weekly `toolchain` run (Monday 04:17 UTC) passed too.
+- [x] USB drive: fix the one line in `macbook-drivers/README.txt` that
       still says "wifi branch"; decide whether to delete the old
       `macbook-drivers.zip` in the drive's top folder.
-- [ ] Delete the stale local branches `apfs` and `apple-spi-input`
+- [x] Delete the stale local branches `apfs` and `apple-spi-input`
       (everything in them is on `macbook`).
-- [ ] Notes: link each open item in HANDOFF.md to its GitHub issue
+- [x] Notes: link each open item in HANDOFF.md to its GitHub issue
       (#4–#20).
 
 ## Tuesday — quick MacBook checks that close issues
