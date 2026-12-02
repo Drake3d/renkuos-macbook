@@ -10,9 +10,10 @@
 //
 //	The keyboard, and its media keys as a second keyboard, are published as
 //	input/keyboard/spi/N and handled by the keyboard code shared with the
-//	USB and I2C HID drivers. The trackpad is published as input/mouse/spi/N
+//	USB and I2C HID drivers. The trackpad is published as input/touchpad/spi/N
 //	and speaks the touchpad protocol, so that input_server's touchpad
-//	settings and gestures apply to it.
+//	settings and gestures apply to it; the Input preferences show their
+//	trackpad panel only for a device found under input/touchpad.
 
 
 #include <ACPI.h>
@@ -344,7 +345,7 @@ apple_spi_register_child_devices(void* driverCookie)
 	}
 
 	char* path;
-	status_t status = publish(device, "input/mouse/" DEVICE_PATH_SUFFIX "/",
+	status_t status = publish(device, "input/touchpad/" DEVICE_PATH_SUFFIX "/",
 		device->Touchpad(), &path);
 	if (path != NULL)
 		device->Touchpad()->SetPublishPath(path);
