@@ -1,0 +1,215 @@
+diff --git a/headers/os/bluetooth/HCI/btHCI_event.h b/headers/os/bluetooth/HCI/btHCI_event.h
+index 7838c50e23..6ce023242c 100644
+--- a/headers/os/bluetooth/HCI/btHCI_event.h
++++ b/headers/os/bluetooth/HCI/btHCI_event.h
+@@ -354,6 +354,9 @@ struct hci_ev_simple_pairing_complete {
+ 
+ #define HCI_EVENT_REMOTE_HOST_SUPPORTED_FEATURES_NOTIFICATION	0x3D
+ 
++/* Vendor specific: for example Broadcom's, sent after each disconnection */
++#define HCI_EVENT_VENDOR_SPECIFIC						0xFF
++
+ 
+ /* HAIKU Internal Events, not produced by the transport devices but
+  * by some entity of the Haiku Bluetooth Stack.
+diff --git a/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.cpp b/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.cpp
+index 2d92b40d69..4476f997f4 100644
+--- a/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.cpp
++++ b/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.cpp
+@@ -227,7 +227,8 @@ make_l2cap_information_req(uint8& code, uint16 type)
+ 
+ 
+ net_buffer*
+-make_l2cap_information_rsp(uint8& code, uint16 type, uint16 result, uint16 _mtu)
++make_l2cap_information_rsp(uint8& code, uint16 type, uint16 result,
++	uint32 value)
+ {
+ 	NetBufferDeleter<> buffer(gBufferModule->create(128));
+ 	if (!buffer.IsSet())
+@@ -245,10 +246,15 @@ make_l2cap_information_rsp(uint8& code, uint16 type, uint16 result, uint16 _mtu)
+ 	if (result == l2cap_information_rsp::RESULT_SUCCESS) {
+ 		switch (type) {
+ 		case l2cap_information_req::TYPE_CONNECTIONLESS_MTU: {
+-			uint16 mtu = htole16(_mtu);
++			uint16 mtu = htole16((uint16)value);
+ 			gBufferModule->append(buffer.Get(), &mtu, sizeof(mtu));
+ 			break;
+ 		}
++		case l2cap_information_req::TYPE_EXTENDED_FEATURES: {
++			uint32 features = htole32(value);
++			gBufferModule->append(buffer.Get(), &features, sizeof(features));
++			break;
++		}
+ 		}
+ 	}
+ 
+diff --git a/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.h b/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.h
+index 7bb467418d..fc776b20f9 100644
+--- a/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.h
++++ b/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_command.h
+@@ -33,7 +33,8 @@ net_buffer*	make_l2cap_disconnection_req(uint8& code, uint16 dcid, uint16 scid);
+ net_buffer*	make_l2cap_disconnection_rsp(uint8& code, uint16 dcid, uint16 scid);
+ 
+ net_buffer*	make_l2cap_information_req(uint8& code, uint16 type);
+-net_buffer*	make_l2cap_information_rsp(uint8& code, uint16 type, uint16 result, uint16 mtu);
++net_buffer*	make_l2cap_information_rsp(uint8& code, uint16 type, uint16 result,
++	uint32 value);
+ 
+ 
+ #endif /* _L2CAP_COMMAND_H_ */
+diff --git a/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_signal.cpp b/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_signal.cpp
+index 2f90d3f28f..3785d27864 100644
+--- a/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_signal.cpp
++++ b/src/add-ons/kernel/network/protocols/bluetooth/l2cap/l2cap_signal.cpp
+@@ -307,6 +307,20 @@ l2cap_handle_info_req(HciConnection* conn, uint8 ident, net_buffer* buffer)
+ 				l2cap_information_rsp::RESULT_SUCCESS, L2CAP_MTU_DEFAULT);
+ 			break;
+ 
++		case l2cap_information_req::TYPE_EXTENDED_FEATURES:
++			// Mandatory since Bluetooth 1.2 (Core spec, Vol 3, Part A,
++			// 4.10). Only the basic mode is supported, so no feature bit
++			// is set; without the fixed channels bit, the remote side
++			// does not ask for TYPE_FIXED_CHANNELS either.
++			reply = make_l2cap_information_rsp(replyCode, type,
++				l2cap_information_rsp::RESULT_SUCCESS, 0);
++			break;
++
++		case l2cap_information_req::TYPE_FIXED_CHANNELS:
++			reply = make_l2cap_information_rsp(replyCode, type,
++				l2cap_information_rsp::RESULT_NOT_SUPPORTED, 0);
++			break;
++
+ 	    default:
+ 			ERROR("l2cap: unhandled information request type %d\n", type);
+ 			reply = make_l2cap_information_rsp(replyCode, type,
+diff --git a/src/kits/bluetooth/CommandManager.cpp b/src/kits/bluetooth/CommandManager.cpp
+index 0d4382f076..e5ca244b05 100644
+--- a/src/kits/bluetooth/CommandManager.cpp
++++ b/src/kits/bluetooth/CommandManager.cpp
+@@ -8,6 +8,7 @@
+ #include "CommandManager.h"
+ 
+ #include <bluetooth/bluetooth_error.h>
++#include <bluetooth/HCI/btHCI_event.h>
+ #include <bluetooth/debug.h>
+ 
+ #include "CompanyIdentifiers.h"
+@@ -766,10 +767,12 @@ const char*
+ BluetoothEvent(uint8 event)
+ {
+ 	CALLED();
+-	if (event < sizeof(bluetoothEvents) / sizeof(const char*))
++	// the table starts with event 1
++	if (event >= 1 && event <= B_COUNT_OF(bluetoothEvents))
+ 		return bluetoothEvents[event - 1];
+-	else
+-		return "Event out of Range!";
++	if (event == HCI_EVENT_VENDOR_SPECIFIC)
++		return "Vendor Specific";
++	return "Event out of Range!";
+ }
+ 
+ 
+diff --git a/src/servers/bluetooth/LocalDeviceImpl.cpp b/src/servers/bluetooth/LocalDeviceImpl.cpp
+index cfafea351a..905133429c 100644
+--- a/src/servers/bluetooth/LocalDeviceImpl.cpp
++++ b/src/servers/bluetooth/LocalDeviceImpl.cpp
+@@ -137,18 +137,30 @@ LocalDeviceImpl::LoadRemoteDevices()
+ 
+ 	BMessage device;
+ 	for (int32 i = 0; devices.FindMessage("remote", i, &device) == B_OK; i++) {
+-		ServerRemoteDevice* rd = new ServerRemoteDevice();
++		// FindData() returns a pointer to the stored bytes, which have to
++		// be copied out; the size check keeps a damaged file from giving a
++		// device a wrong address or link key.
++		const void* data;
+ 		ssize_t size;
+-		bdaddr_t* bdaddr;
+-		device.FindData("bdaddr", B_ANY_TYPE, (const void**)&bdaddr, &size);
+-		rd->bdaddr = *bdaddr;
++		if (device.FindData("bdaddr", B_ANY_TYPE, &data, &size) != B_OK
++			|| size != sizeof(bdaddr_t)) {
++			continue;
++		}
++
++		ServerRemoteDevice* rd = new ServerRemoteDevice();
++		memcpy(&rd->bdaddr, data, sizeof(bdaddr_t));
+ 		device.FindString("name", &rd->friendly_name);
+ 		device.FindUInt16("clock_offset", &rd->clock_offset);
+ 		device.FindUInt8("pscan_rep_mode", &rd->pscan_rep_mode);
+-		device.FindUInt8("class_of_device", 0, &rd->classOfDevice[0]);
+-		device.FindUInt8("class_of_device", 1, &rd->classOfDevice[1]);
+-		device.FindUInt8("class_of_device", 2, &rd->classOfDevice[2]);
+-		device.FindData("link key", B_ANY_TYPE, (const void**)&rd->link_key, &size);
++		if (device.FindData("class_of_device", B_RAW_TYPE, &data, &size)
++				== B_OK && size == sizeof(rd->classOfDevice)) {
++			memcpy(rd->classOfDevice, data, sizeof(rd->classOfDevice));
++		}
++		if (device.FindData("link key", B_ANY_TYPE, &data, &size) == B_OK
++			&& size == sizeof(linkkey_t)) {
++			memcpy(&rd->link_key, data, sizeof(linkkey_t));
++		} else
++			rd->link_key = LinkKeyUtils::NullKey();
+ 		device.FindUInt8("link type", &rd->link_type);
+ 		rd->conn_state = RemoteDevice::DISCONNECTED;
+ 
+@@ -440,6 +452,15 @@ LocalDeviceImpl::HandleEvent(struct hci_event_header* event)
+ 
+ 			break;
+ 		}
++		case HCI_EVENT_REMOTE_HOST_SUPPORTED_FEATURES_NOTIFICATION:
++		case HCI_EVENT_VENDOR_SPECIFIC:
++			// Informational only: the remote host's features (sent while
++			// pairing) and the controller vendor's own reports (Broadcom
++			// sends one after each disconnection). Nothing to answer.
++			TRACE_BT("LocalDeviceImpl: Ignoring %s event\n",
++				BluetoothEvent(event->ecode));
++			return;
++
+ 		default:
+ 			TRACE_BT("LocalDeviceImpl: Incoming %s event\n", BluetoothEvent(event->ecode));
+ 
+@@ -1301,6 +1322,7 @@ LocalDeviceImpl::ConnectionRequest(struct hci_ev_conn_request* event,
+ 			serverRd = new ServerRemoteDevice();
+ 			serverRd->bdaddr = event->bdaddr;
+ 			serverRd->link_key = LinkKeyUtils::NullKey();
++			AddRemoteDevice(serverRd);
+ 		}
+ 
+ 		serverRd->link_type = event->link_type;
+@@ -1313,7 +1335,6 @@ LocalDeviceImpl::ConnectionRequest(struct hci_ev_conn_request* event,
+ 			sizeof(serverRd->classOfDevice));
+ 
+ 		((BluetoothServer*)be_app)->NotifyWatchers(&notice);
+-		AddRemoteDevice(serverRd);
+ 
+ 		// Keep ourselves as slave
+ 		command = buildAcceptConnectionRequest(event->bdaddr, 0x01 , &size);
+@@ -1362,6 +1383,7 @@ LocalDeviceImpl::CreateConnection(BMessage* message)
+ 		rdConn = new ServerRemoteDevice();
+ 		rdConn->bdaddr = *bdaddr;
+ 		rdConn->link_key = LinkKeyUtils::NullKey();
++		AddRemoteDevice(rdConn);
+ 	}
+ 
+ 	message->FindString("name", &rdConn->friendly_name);
+@@ -1377,8 +1399,6 @@ LocalDeviceImpl::CreateConnection(BMessage* message)
+ 	rdConn->conn_state = RemoteDevice::CONNECTING;
+ 	rdConn->link_type = HCI_ACL_CONN;
+ 
+-	AddRemoteDevice(rdConn);
+-
+ 	BluetoothCommand<typed_command(hci_cp_create_conn)>
+ 		command(OGF_LINK_CONTROL, OCF_CREATE_CONN);
+ 
+@@ -1659,6 +1679,10 @@ LocalDeviceImpl::LinkKeyNotify(hci_ev_link_key_notify* event,
+ 
+ 	rd->link_key = event->link_key;
+ 	rd->link_type = event->key_type;
++
++	// Keep the new key at once: the list is otherwise only written when
++	// the server quits normally, so a crash or a kill lost the pairing.
++	SaveRemoteDevices();
+ }
+ 
+ 

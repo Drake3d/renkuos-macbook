@@ -370,6 +370,15 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    restarted the server (the link key may not be saved). bcm_uart.cpp is
    1210 lines; splitting the serial port code out would read better.
    Issues: [#14](https://github.com/Drake3d/renkuos-macbook/issues/14), [#15](https://github.com/Drake3d/renkuos-macbook/issues/15), [#16](https://github.com/Drake3d/renkuos-macbook/issues/16), [#17](https://github.com/Drake3d/renkuos-macbook/issues/17), [#18](https://github.com/Drake3d/renkuos-macbook/issues/18), [#19](https://github.com/Drake3d/renkuos-macbook/issues/19).
+   Paused 2026-12-02: someone else is updating RenkuOS's Bluetooth.
+   Fixes for #16 (answer the extended features request), #17 (the link
+   key was read back wrongly from the saved file, saved only on a clean
+   quit, devices listed twice) and #18 (event 0x3d named and both 0x3d
+   and 0xff ignored quietly) are in bluetooth-fixes-shelved.patch on this
+   branch; built, not committed. On the MacBook the phone paired, but
+   after a reboot Preferences listed no device; not yet explained (test 5,
+   bt-test/check6.sh on the USB drive, was not run). Check RenkuOS's
+   Bluetooth changes before picking this up again.
 9. GitHub Actions on this repository (2026-11-29): the inherited RenkuOS
    CI is set up and on again. `ci:` commit `796182f59a` builds x86_64 and
    x86_gcc2h only (no arm64; leave that commit out of anything offered
@@ -398,6 +407,7 @@ again (the test copies are gone with the 2026-11-26 image).
 - sound-cs8409-design.md: CS8409 audio design and provenance.
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
 - todo-next-week.md: the to-do list for the week of 2026-11-30.
+- bluetooth-fixes-shelved.patch: the paused Bluetooth fixes (#16-#18).
 - apfs-snapshots-shelved.patch, trackpad-machine-model.patch: shelved
   changes (`git apply` them on `macbook` to pick them up again).
 - changed-files.txt: every existing RenkuOS file we changed, with line

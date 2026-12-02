@@ -28,6 +28,9 @@ items. GitHub issue numbers are on github.com/Drake3d/renkuos-macbook.
 
 ## Wednesday — RenkuOS Bluetooth stack fixes (small, one MacBook round)
 
+Paused 2026-12-02: someone else is updating RenkuOS's Bluetooth. The
+fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
+
 - [ ] #17 Find why the paired phone's link key was not kept after the
       Bluetooth server restarted; fix it.
 - [ ] #16 Answer L2CAP's information request for extended features.
