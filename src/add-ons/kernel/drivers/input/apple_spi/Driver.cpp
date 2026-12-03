@@ -8,12 +8,13 @@
 //!	Driver for the SPI keyboard and trackpad of the MacBook (2015-2017) and
 //	MacBook Pro (2016-2017), ACPI hardware ID APP000D.
 //
-//	The keyboard, and its media keys as a second keyboard, are published as
-//	input/keyboard/spi/N and handled by the keyboard code shared with the
-//	USB and I2C HID drivers. The trackpad is published as input/touchpad/spi/N
-//	and speaks the touchpad protocol, so that input_server's touchpad
-//	settings and gestures apply to it; the Input preferences show their
-//	trackpad panel only for a device found under input/touchpad.
+//	The keyboard is published as input/keyboard/spi/N, and its media keys as
+//	a second keyboard as input/keyboard/spi/media/N; both are handled by the
+//	keyboard code shared with the USB and I2C HID drivers. The trackpad is
+//	published as input/touchpad/spi/N and speaks the touchpad protocol, so
+//	that input_server's touchpad settings and gestures apply to it; the Input
+//	preferences show their trackpad panel only for a device found under
+//	input/touchpad.
 
 
 #include <ACPI.h>
@@ -334,9 +335,18 @@ apple_spi_register_child_devices(void* driverCookie)
 			if (handler == NULL)
 				break;
 
+			// The media keys get a folder of their own: input_server names a
+			// keyboard after the folder above it, so the Input preferences
+			// list them as "Media Keyboard 1" next to "SPI Keyboard 1".
+			const char* basePath = handler->BasePath();
+			if (keyboards[k] == device->MediaKeys()
+				&& strcmp(basePath, "input/keyboard/" DEVICE_PATH_SUFFIX "/")
+					== 0) {
+				basePath = "input/keyboard/" DEVICE_PATH_SUFFIX "/media/";
+			}
+
 			char* path;
-			status_t status = publish(device, handler->BasePath(), handler,
-				&path);
+			status_t status = publish(device, basePath, handler, &path);
 			if (path != NULL)
 				handler->SetPublishPath(path);
 			if (status != B_OK)
