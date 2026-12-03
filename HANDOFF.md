@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (trackpad, media keys). Read this first when continuing on another
+Last updated 2026-12-02 (first PR to RenkuOS). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -187,8 +187,15 @@ separate build fix as its own commit after it.
 
 ## Rules we work by
 
-- Keep this work personal until stable: push only to `personal`, never to
-  RenkuOS/Source and no PRs there.
+- The `macbook` work stays on `personal`; never push to RenkuOS/Source.
+  Since 2026-12-02 single, tested fixes may be offered to RenkuOS when the
+  user asks: a clean branch from RenkuOS `main` with just that fix,
+  pushed to the fork `Drake3d/Source` (remote `fork`; the user cannot
+  push to RenkuOS, and renkuos-macbook is not a fork), and a PR from it
+  into RenkuOS/Source with a "How this was tested" section. Leave the
+  x86-only CI commit `796182f59a` out of anything offered. A PR from a
+  first-time contributor's fork waits for a maintainer to approve its CI.
+  Open PRs: #885 (EFI SMP fix, `efi-smp-final-page-tables`).
 - Commit only after the user has tested on the MacBook.
 - `git commit -s`, with the trailers
   `Assisted-by: Claude Opus 5.5` and

@@ -53,8 +53,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       - #9 APFS sealed volumes (macOS 11+ System volumes), or
       - #15 Bluetooth audio (SCO), or
       - #4 Wi-Fi on a Raspberry Pi (needs a Pi), or
-      - preparing work to offer RenkuOS (needs the "no pull requests to
-        RenkuOS" rule in HANDOFF.md changed first; leave the x86-only CI
+      - offering more fixes to RenkuOS (allowed since 2026-12-02; the EFI
+        SMP fix is PR #885; next candidates: the fs_shell header fix and
+        the two battery fixes)
         commit 796182f59a out).
 - [ ] New image from `macbook` at the end of the week if anything
       changed, and install it.
