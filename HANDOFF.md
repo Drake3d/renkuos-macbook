@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (APFS test drive retired). Read this first when continuing on another
+Last updated 2026-12-02 (trackpad, media keys). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -17,10 +17,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     microphone gain, Apple SMC sensors, FAT fixes, Bluetooth and the
     Bluetooth server fix. Then RenkuOS `main` merged in again
     (`ccb3c2bf6f`, 2026-12-02), the fs_shell fix it needs on macOS, and
-    two fixes that bring the battery back after it. Tip: `0f38b2a7c3`
-    "acpi_battery: do not trust _STA on Apple hardware". A nightly built
-    from it was tested on the MacBook (2026-12-02): battery shown, no
-    other issues.
+    two fixes that bring the battery back after it, then the trackpad
+    shown as a trackpad with a faster default speed, and the media keys
+    named on their own. Tip: `34b2656f58` "apple_spi: publish the media
+    keys under a name of their own". Tested on the MacBook (2026-12-02).
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
@@ -237,6 +237,27 @@ separate build fix as its own commit after it.
   as for _OSI). The _STA value itself was not read on the MacBook; the
   fix rests on the battery working before the merge and on Linux. Tested
   on the MacBook: battery shown. Worth offering RenkuOS.
+- Trackpad and keyboard names in Input (2026-12-02):
+  - `1212c00b37`: the trackpad was published as input/mouse/spi/N, so
+    input_server named it "SPI Mouse 1" and the Input preferences showed
+    the mouse panel (their trackpad panel needs "Touchpad" in the name,
+    which input_server gives devices under input/touchpad). Now
+    input/touchpad/spi/N: "SPI Touchpad 1" with the trackpad panel (speed,
+    tapping, scrolling). A speed set in the old mouse panel is not kept.
+  - `b0d6a9e353`: trackpads get their own speed scale
+    (kTouchpadSpeedBase = 23170 in touchpad_settings.h): the slider's
+    middle and default is 185360, what 75% of the old (mouse) scale gave,
+    about 2.8 times a mouse's default; the slider now changes smoothly
+    (it rounded the power of two before scaling: only 7 speeds). The
+    mouse add-on now takes a touchpad's speed from its touchpad settings
+    (or the touchpad default), not from the per-device mouse speed, which
+    started at a mouse's default. This applies to every touchpad: test
+    on another laptop before offering it to RenkuOS.
+  - `34b2656f58`: the media keys (a second keyboard) are published as
+    input/keyboard/spi/media/N, so Input lists "SPI Keyboard 1" and
+    "Media Keyboard 1" instead of two SPI keyboards. input_server's
+    naming rule was left alone (changing it would rename the sony_snc,
+    hyperv_kbd and soc_buttons keyboards too).
 - APFS, read-only (branch `apfs`, 5 commits; see apfs-readonly-design.md):
   containers and volumes, folders, files, symlinks, hard links, extended
   attributes, compressed files (every decmpfs type: LZVN, LZFSE, zlib,
@@ -320,6 +341,7 @@ tree's version of those files:
 | Bluetooth server fix | `servers/bluetooth/LocalDeviceImpl.cpp` (two replies); in RenkuOS `main` since the 2026-12-02 merge, so no longer an edit |
 | fs_shell size types | `headers/private/fs_shell/fssh_convertutf.h` (`53cb8233e6`; build fix on macOS) |
 | Battery on Macs | `bus_managers/acpi/Module.cpp` (`f476cf1aaa`), `drivers/power/acpi_battery/acpi_battery.cpp` (`0f38b2a7c3`) |
+| Trackpad speed | `headers/private/input/touchpad_settings.h`, `add-ons/input_server/devices/mouse/MouseInputDevice.cpp`, `preferences/input/InputTouchpadPref.cpp`, `InputTouchpadPrefView.cpp` (`b0d6a9e353`) |
 
 Every edited file, with line counts: changed-files.txt.
 
