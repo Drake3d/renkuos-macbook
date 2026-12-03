@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (first PR to RenkuOS). Read this first when continuing on another
+Last updated 2026-12-02 (camera in Iceweasel). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -225,6 +225,10 @@ separate build fix as its own commit after it.
   down 15 s after use; any even picture size up to 1280x720 (tested
   64x48 to 1280x720 at 30 fps), Mirror and Picture size settings, and
   CodyCam's Video settings with the same controls as the Camera prefs.
+- Camera in a web browser (2026-12-02): online webcam tests work in
+  Iceweasel, through the same media add-on as CodyCam. Other browsers the
+  user tried showed no camera: they lack camera support, not a driver
+  problem.
 - Merged RenkuOS `main` (711 commits) on 2026-11-25; nightly tested on
   the MacBook, including a fresh install with the camera files built in.
 - Merged RenkuOS `main` again (365 commits, to `2b9cf5a15e`) on
