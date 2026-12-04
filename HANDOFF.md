@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-03 (RenkuOS main merged again, SPI PR series started). Read this first when continuing on another
+Last updated 2026-12-03 (fs_shell fix offered as #930). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -223,7 +223,18 @@ separate build fix as its own commit after it.
     AppleSPIInput package (`8825190a61` is not offered). The series
     changes only four one-line Jamfile hooks in existing RenkuOS files.
     Not built for x86_gcc2h here (no GCC 2.95 on this Mac): PR CI is the
-    first gcc2 check.
+    first gcc2 check: it passed on 2026-12-03, x86_gcc2h included.
+  - #930 fs_shell: declare the UTF conversions with fs_shell's size
+    types (`53cb8233e6`), open (branch `fs-shell-size-types` on `fork`).
+    Tested: on macOS fat_shell fails to build without it and fat_shell,
+    bfs_shell and exfat_shell build with it.
+  - Order agreed for what follows: the two battery fixes (`f476cf1aaa`,
+    `0f38b2a7c3`; test on the Dell Inspiron 5559 first, as they change
+    ACPI code every laptop runs), then SPI part 2 once #928 merges, then
+    part 3 once part 2 merges and RenkuOS answers the user's question
+    about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
+    is no: split part 3 into 3a keyboard and driver core (~1,750) and 3b
+    trackpad (~700). Part 4 last.
   - #929 trackpad speed default: closed by the user 2026-12-03, as it
     changes every touchpad's default and was tested only on the MacBook.
     It stays on `macbook` (`b0d6a9e353`); offer again only if needed,
