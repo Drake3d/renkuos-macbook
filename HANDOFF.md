@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-03 (fs_shell fix offered as #930). Read this first when continuing on another
+Last updated 2026-12-03 (merge pushed after the MacBook test; Dell trackpad noted). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -22,10 +22,8 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     named on their own. Tip: `34b2656f58` "apple_spi: publish the media
     keys under a name of their own". Tested on the MacBook (2026-12-02).
     On 2026-12-03 RenkuOS `main` `ba6f37a4c5` (146 commits, with the
-    EFI SMP fix as RenkuOS merged it) was merged in again: local tip
-    `5f37454366`, built for x86_64, NOT pushed yet: push it to
-    `personal` once the MacBook test of that image passes
-    (`personal/macbook` is still `34b2656f58`). `macbook` keeps its own
+    EFI SMP fix as RenkuOS merged it) was merged in again: tip
+    `5f37454366`, tested on the MacBook (works fine) and pushed. `macbook` keeps its own
     comment above the SMP fix in `arch_start.cpp` (not RenkuOS's), and
     the user has an uncommitted rewording of it in the working tree.
   - The old local branches `apfs` and `apple-spi-input` were deleted on
@@ -229,8 +227,9 @@ separate build fix as its own commit after it.
     Tested: on macOS fat_shell fails to build without it and fat_shell,
     bfs_shell and exfat_shell build with it.
   - Order agreed for what follows: the two battery fixes (`f476cf1aaa`,
-    `0f38b2a7c3`; test on the Dell Inspiron 5559 first, as they change
-    ACPI code every laptop runs), then SPI part 2 once #928 merges, then
+    `0f38b2a7c3`; tested on the Dell Inspiron 5559 on 2026-12-03 with
+    the `5f37454366` image: the battery shows fine, so the Apple-only
+    workaround leaves other laptops alone; ready to offer), then SPI part 2 once #928 merges, then
     part 3 once part 2 merges and RenkuOS answers the user's question
     about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
     is no: split part 3 into 3a keyboard and driver core (~1,750) and 3b
@@ -507,6 +506,31 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    the 13 inch pad until the pad reports itself; built, not tested;
    trackpad-machine-model.patch on this branch.
    Issue: [#20](https://github.com/Drake3d/renkuos-macbook/issues/20) (closed).
+
+11. Dell Inspiron 5559 (second test machine, not the priority): its I2C
+   trackpad does not respond on RenkuOS, with our image and with stock
+   RenkuOS alike, so it is not caused by this work. The user says it
+   worked before the Dell moved from Haiku to RenkuOS. Found so far:
+   both Sunrise Point-LP I2C controllers (8086:9d60, 9d61) come up;
+   i2c_hid reads a "Win8 trackpad" descriptor and publishes
+   input/mouse/i2c/0 and input/tablet/i2c/0; no "input ready" lines,
+   so the GPIO input-ready change (5153bac807) is not active there. The
+   Dell's own logs (copied to the USB drive, folder dell/) show RenkuOS
+   hrev60072+1680 (main 2b9cf5a15e, Dec 1) and +1745 (a99b785bed,
+   Dec 3) boots with no I2C errors, and one older boot (revision lost
+   to log rotation) with 361 "failed to fetch HID report" errors. Not
+   known whether +1680 worked. Between +1680 and +1745 only pch_i2c
+   packaging (device tree front-end, ACPI module per front-end), the
+   touchpad-only input_server fix 8eb9a28e10 and ARM Goodix work went
+   in. Suspects otherwise: RenkuOS's rewritten hid_shared mouse code
+   (MouseReportDecoder; 0353b7be4a, 4be0b81209, 59f97cd02e). Open
+   RenkuOS PRs in the area may fix it: #804-#808 (atomozero; #808 adds
+   a Windows Precision Touchpad handler). First step when picking this
+   up: boot an older package state from the boot loader (hold Shift)
+   to find the last revision where the trackpad works. Held off by the
+   user on 2026-12-03 for a few RenkuOS revisions; the MacBook comes
+   first.
+   No issue yet.
 
 Done since the merge check list: the input selector and display moves
 work on the merged tree, and the MacBook runs the packaged hda and fat
