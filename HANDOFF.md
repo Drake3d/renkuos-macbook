@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-03 (merge pushed after the MacBook test; Dell trackpad noted). Read this first when continuing on another
+Last updated 2026-12-03 (battery fixes offered as #939). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -226,10 +226,12 @@ separate build fix as its own commit after it.
     types (`53cb8233e6`), open (branch `fs-shell-size-types` on `fork`).
     Tested: on macOS fat_shell fails to build without it and fat_shell,
     bfs_shell and exfat_shell build with it.
-  - Order agreed for what follows: the two battery fixes (`f476cf1aaa`,
-    `0f38b2a7c3`; tested on the Dell Inspiron 5559 on 2026-12-03 with
-    the `5f37454366` image: the battery shows fine, so the Apple-only
-    workaround leaves other laptops alone; ready to offer), then SPI part 2 once #928 merges, then
+  - #939 acpi, acpi_battery: bring back the battery on the
+    MacBookPro14,1 (`f476cf1aaa`, `0f38b2a7c3`), open (branch
+    `acpi-battery-apple` on `fork`). Tested with the `5f37454366` image
+    on the MacBook (battery back) and the Dell Inspiron 5559 (battery
+    shows as before; the Apple-only part stays off there).
+  - Order agreed for what follows: SPI part 2 once #928 merges, then
     part 3 once part 2 merges and RenkuOS answers the user's question
     about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
     is no: split part 3 into 3a keyboard and driver core (~1,750) and 3b

@@ -55,8 +55,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       - #4 Wi-Fi on a Raspberry Pi (needs a Pi), or
       - offering more fixes to RenkuOS (allowed since 2026-12-02; the EFI
         SMP fix, PR #885, merged 2026-12-03; the SPI series started as
-        PR #928, part 1 of 4; the fs_shell fix is PR #930; next: the
-        two battery fixes, tested on the Dell 2026-12-03; leave the
+        PR #928, part 1 of 4; the fs_shell fix is PR #930; the battery
+        fixes are PR #939; next: SPI part 2 once #928 merges; leave the
         x86-only CI commit 796182f59a out)
 - [ ] New image from `macbook` at the end of the week if anything
       changed, and install it.
