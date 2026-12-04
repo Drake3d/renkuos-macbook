@@ -54,8 +54,10 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       - #15 Bluetooth audio (SCO), or
       - #4 Wi-Fi on a Raspberry Pi (needs a Pi), or
       - offering more fixes to RenkuOS (allowed since 2026-12-02; the EFI
-        SMP fix is PR #885; next candidates: the fs_shell header fix and
-        the two battery fixes; leave the x86-only CI commit 796182f59a out)
+        SMP fix, PR #885, merged 2026-12-03; the SPI series started as
+        PR #928, part 1 of 4; next candidates: the fs_shell header fix
+        and the two battery fixes; leave the x86-only CI commit
+        796182f59a out)
 - [ ] New image from `macbook` at the end of the week if anything
       changed, and install it.
 

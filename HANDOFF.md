@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-02 (camera in Iceweasel). Read this first when continuing on another
+Last updated 2026-12-03 (RenkuOS main merged again, SPI PR series started). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -21,6 +21,13 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     shown as a trackpad with a faster default speed, and the media keys
     named on their own. Tip: `34b2656f58` "apple_spi: publish the media
     keys under a name of their own". Tested on the MacBook (2026-12-02).
+    On 2026-12-03 RenkuOS `main` `ba6f37a4c5` (146 commits, with the
+    EFI SMP fix as RenkuOS merged it) was merged in again: local tip
+    `5f37454366`, built for x86_64, NOT pushed yet: push it to
+    `personal` once the MacBook test of that image passes
+    (`personal/macbook` is still `34b2656f58`). `macbook` keeps its own
+    comment above the SMP fix in `arch_start.cpp` (not RenkuOS's), and
+    the user has an uncommitted rewording of it in the working tree.
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
@@ -165,7 +172,8 @@ tool aborts with "dyld: Library not loaded", find them with
 
 ### Updating from RenkuOS main
 
-Done on 2026-11-25 (711 commits) and 2026-12-02 (365 commits) by merging
+Done on 2026-11-25 (711 commits), 2026-12-02 (365 commits) and
+2026-12-03 (146 commits) by merging
 (not rebasing, so pushed history stays):
 
 ```
@@ -195,7 +203,31 @@ separate build fix as its own commit after it.
   into RenkuOS/Source with a "How this was tested" section. Leave the
   x86-only CI commit `796182f59a` out of anything offered. A PR from a
   first-time contributor's fork waits for a maintainer to approve its CI.
-  Open PRs: #885 (EFI SMP fix, `efi-smp-final-page-tables`).
+  PRs to RenkuOS/Source:
+  - #885 EFI SMP fix: merged 2026-12-03.
+  - #928 spi: SPI bus manager, open (branch `spi-bus-manager` on
+    `fork`; worktree `/Volumes/Source/pr-work`). Part 1 of 4 of the SPI
+    keyboard and trackpad, split because the whole is ~4,700 lines
+    (RenkuOS asks for a plan above 1,000) and fork PRs cannot stack:
+    open each part after the one before it merges.
+      1. SPI bus manager (`c6c22ec7d8`, ~800 lines, plus `spi@x86,x86_64`
+         in SYSTEM_ADD_ONS_BUS_MANAGERS in images/definitions/minimum so
+         CI compiles it).
+      2. pch_spi controller (`8c9b80d7af`, ~920 lines).
+      3. apple_spi driver (`5bae97f079` with `1212c00b37` and the
+         driver parts of later commits, ~2,450 lines).
+      4. Backlight (`6cd5e7ad96`), media keys (`4831765610`,
+         `34b2656f58`), media_keys filter (`063b42ca33`, `c9340c97f7`,
+         `2df099a602`), ~500 lines.
+    Each part needs its line in the image lists instead of the personal
+    AppleSPIInput package (`8825190a61` is not offered). The series
+    changes only four one-line Jamfile hooks in existing RenkuOS files.
+    Not built for x86_gcc2h here (no GCC 2.95 on this Mac): PR CI is the
+    first gcc2 check.
+  - #929 trackpad speed default: closed by the user 2026-12-03, as it
+    changes every touchpad's default and was tested only on the MacBook.
+    It stays on `macbook` (`b0d6a9e353`); offer again only if needed,
+    with testing on other touchpads.
 - Commit only after the user has tested on the MacBook.
 - `git commit -s`, with the trailers
   `Assisted-by: Claude Opus 5.5` and
