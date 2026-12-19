@@ -1,7 +1,7 @@
 # APFS as a userland add-on (decided 2026-12-18)
 
 David decided to start with a userland driver. Branch `apfs-userland`, local
-only, in /Volumes/Source/apfs-work, tip 1c6f5ba496 (nine commits on main
+only, in /Volumes/Source/apfs-work, tip 4a494b51d9 (nine commits on main
 76688df9fd). The in-kernel version stays on `apfs-readonly`. The PR hold in
 hold-and-talking-points.md still applies; its table describes the kernel version.
 
@@ -23,8 +23,37 @@ macOS, also in three rounds of 12 parallel readers; a program ran from APFS;
 writing was refused; eight damaged disks gave no panic or hang; the server's
 memory stayed the same over 12 remounts.
 
+## Kevin's reviewer, 2026-12-18
+
+Three blockers, all confirmed in the code and fixed, none in the APFS code:
+
+1. When the server failed while the disk was still reading for it, the kernel
+   freed the request too early (memory corruption).
+2. The driver cannot be built with gcc 2.95. The package is now left out on the
+   32-bit hybrid (x86_gcc2h), so **APFS is not available there**.
+3. A forced unmount could still hang if the server died at the wrong moment.
+   The cleanup now runs in userlandfs's notification thread, after the last
+   running operation.
+
+Also fixed: requests never finished after the server died, threads left waiting
+for a port, a hook not called on errors, mount_apfs leaving an empty folder
+behind. Found while fixing: a file system with a sync hook could not be
+unmounted after its server died (fixed, but only read through: APFS has no such
+hook).
+
+Known limit: a file's group permissions do not count for supplementary groups.
+
+Race test (30 readers, server killed shortly before or after "unmount -f"):
+the version before the review hangs in round 1, the fixed one passes 16 rounds.
+The complete VM test on the fixed code was still running on 2026-12-19 at
+00:33: shared folders and two of three rounds of parallel readers passed;
+remounts, damaged disks and the comparison with macOS were still to come.
+
 Cost: reading 9,039 files took 67-73 s, 11 s with the kernel driver (in QEMU).
 
 Not done:
-- [ ] MacBook and 32-bit; Kevin's reviewer on the new commits.
+- [ ] MacBook test with a new APFS drive.
+- [ ] The x86_gcc2h build with the package left out was not run.
+- [ ] fat/kernel_interface.cpp and fat/support.cpp still say userlandfs has no
+      check_access_permissions(); it has now (comments only).
 - [ ] Automatic mounting: userlandfs does not identify partitions.

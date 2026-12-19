@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-18 (SPI controller PR ready, Dell trackpad works). Read this first when continuing on another
+Last updated 2026-12-19 (APFS moves to userland, reviewed and fixed). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -32,6 +32,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     user's edit that removed the extra copy; it is no longer needed.
     Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
     MacBook and the Dell and pushed.
+  - APFS work not on `macbook` yet, **only on the M1 Mac, not pushed**, in the
+    worktree /Volumes/Source/apfs-work: `apfs-userland` (tip `4a494b51d9`,
+    the current direction) and `apfs-readonly` (tip `6b02b4d440`, the reviewed
+    in-kernel version). See "APFS in userland".
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
@@ -337,7 +341,24 @@ Nobody else has an SPI keyboard or trackpad PR.
 | Wi-Fi BCM4350 | #1358 is for the BCM4360 (14e4:43a0); #1518 edits `brcmfmac/driver.cpp` | Not a duplicate; a rebase if #1518 merges first. |
 | Brightness | #1438 edits `intel_extreme/mode.cpp` | Conflicts with ours; rebase. |
 | FAT | #977, #1615 edit the same file | Both merge cleanly with ours. |
-| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Another route to the same goal, no common files. Our PR is on hold until it is decided and the maintainers have been asked; see `apfs-pr/`. |
+| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Another route to the same goal, no common files, also for our userland version. Our PR is on hold until it is decided and the maintainers have been asked; see `apfs-pr/`. |
+
+## APFS in userland (decided 2026-12-18)
+
+The driver now runs in `userlandfs_server` instead of the kernel. Details,
+test results and open points: `apfs-pr/userland-plan.md`.
+
+- Mount with `mount_apfs <device> <directory> [<volume name or index>]`.
+  There is no automatic mounting yet.
+- A crash of the driver ends only the server. It is slower: about 70 s
+  against 11 s for 9,039 small files, in QEMU.
+- It needed three fixes to RenkuOS's userlandfs, partly in its kernel part.
+  They help other file systems too and could be a first PR of their own.
+- Kevin's reviewer went over it: three blockers, all fixed. Not available on
+  the 32-bit hybrid (gcc 2.95).
+- No PR until #1556 is decided and the maintainers have been asked.
+- **`macbook` images still contain the old in-kernel driver from before the
+  reviews. Do not plug unknown APFS drives into a machine that runs them.**
 
 ## Done (all on `macbook`, tested unless noted)
 
@@ -616,8 +637,8 @@ again (the test copies are gone with the 2026-11-26 image).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
 - spi-pr2/: the SPI controller PR, ready to open once #1674 merges: the
   patch, the PR text and the stress test script.
-- apfs-pr/: why the APFS PR is on hold, talking points for the
-  maintainers, and the result of the review and its tests.
+- apfs-pr/: userland-plan.md (the current APFS direction, its review and
+  tests); why the PR is on hold and talking points for the maintainers.
 - todo-next-week.md: the to-do list for the week of 2026-11-30.
 - bluetooth-fixes-shelved.patch: the paused Bluetooth fixes (#16-#18).
 - apfs-snapshots-shelved.patch, trackpad-machine-model.patch: shelved

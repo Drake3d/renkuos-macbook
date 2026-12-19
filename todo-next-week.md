@@ -62,12 +62,20 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] New image from `macbook` at the end of the week if anything
       changed, and install it.
 
-## APFS driver (added 2026-12-18)
+## APFS driver (added 2026-12-18, now in userland)
 
-- [ ] Ask the maintainers whether a built-in APFS driver is wanted (talking
-      points in apfs-pr/). No PR before that and before #1556 is decided.
-- [ ] Get a new USB drive with APFS, test the fixed driver on the MacBook,
-      then put the fixes on `macbook` (its images still have the old one).
+See apfs-pr/userland-plan.md.
+
+- [ ] Finish the complete VM test on the fixed code, compare with macOS.
+- [ ] Ask the maintainers whether our APFS driver is wanted next to apfs-fuse
+      (talking points in apfs-pr/). No PR before that and before #1556 is
+      decided.
+- [ ] Get a new USB drive with APFS and test the userland driver on the
+      MacBook.
+- [ ] Then replace the old in-kernel driver on `macbook` (its images still
+      have the version from before the reviews).
+- [ ] Decide whether the userlandfs fixes go to RenkuOS first, on their own.
+- [ ] Later: automatic mounting.
 
 ## Parked (no action planned)
 

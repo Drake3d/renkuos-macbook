@@ -1,5 +1,10 @@
 # Read-only APFS driver: PR on hold
 
+**Since 2026-12-18 the plan is a userland add-on first; see userland-plan.md.**
+The hold still applies. What follows describes the in-kernel version. With the
+userland add-on, a crash no longer takes the system down, which was the
+strongest argument against it; the costs are speed and no automatic mounting.
+
 **Do not push or open this PR** until both are done:
 
 1. RenkuOS/Source#1556 (ltouati: FUSE fixes for `apfs-fuse`) is merged or
