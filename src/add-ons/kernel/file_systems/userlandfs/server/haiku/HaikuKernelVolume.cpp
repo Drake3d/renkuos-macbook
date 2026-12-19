@@ -398,19 +398,17 @@ HaikuKernelVolume::DoIO(void* _node, void* cookie,
 		RETURN_ERROR(error);
 	}
 
+	// The hook may finish the request, so keep a reference while it runs.
+	_FileSystem()->GetIORequest(request->id);
+
 	// call the hook
 	error = node->ops->io(&fVolume, node, cookie, (io_request*)request);
 
-	// directly put our reference to the request, if the call failed
-	if (error != B_OK) {
-		_FileSystem()->PutIORequest(request);
-		RETURN_ERROR(error);
-	}
+	if (error != B_OK)
+		_FileSystem()->FinishIORequest(request);
+	_FileSystem()->PutIORequest(request);
 
-	// TODO: ATM we don't release our reference when the request is finished
-	// normally!
-
-	return B_OK;
+	RETURN_ERROR(error);
 }
 
 
@@ -431,9 +429,9 @@ HaikuKernelVolume::CancelIO(void* _node, void* cookie, int32 ioRequestID)
 	status_t error = node->ops->cancel_io(&fVolume, node, cookie,
 		(io_request*)request);
 
-	// put the request -- once for the reference we got above, once for the
-	// reference we've got in DoIO()
-	_FileSystem()->PutIORequest(request, 2);
+	// the request is done; also put the reference we got above
+	_FileSystem()->FinishIORequest(request);
+	_FileSystem()->PutIORequest(request);
 
 	return error;
 }
@@ -483,9 +481,9 @@ HaikuKernelVolume::IterativeIOFinished(void* _cookie, int32 requestID,
 	status_t error = cookie->finished(cookie->cookie, (io_request*)request,
 		status, partialTransfer, bytesTransferred);
 
-	// We're done with the request, too, so put the reference we got above and
-	// the one added by DoIO().
-	_FileSystem()->PutIORequest(request, 2);
+	// the request is done; also put the reference we got above
+	_FileSystem()->FinishIORequest(request);
+	_FileSystem()->PutIORequest(request);
 
 	return error;
 }

@@ -46,6 +46,10 @@
 // waiting for a reply.
 static const bigtime_t kUserlandServerlandPortTimeout = 10000000;	// 10s
 
+// A server keeps the requests of all its volumes in one table, so the IDs must
+// be unique across volumes.
+static int32 sLastIORequestID = 0;
+
 
 // VNode
 struct Volume::VNode {
@@ -114,6 +118,8 @@ struct Volume::VNodeMap
 struct Volume::IORequestInfo {
 	io_request*						request;
 	int32							id;
+	bool							handedOver;
+										// do_iterative_fd_io() finishes it
 
 	IORequestInfo*					idLink;
 	IORequestInfo*					structLink;
@@ -121,7 +127,8 @@ struct Volume::IORequestInfo {
 	IORequestInfo(io_request* request, int32 id)
 		:
 		request(request),
-		id(id)
+		id(id),
+		handedOver(false)
 	{
 	}
 };
@@ -309,7 +316,6 @@ Volume::Volume(FileSystem* fileSystem, fs_volume* fsVolume)
 	fVNodes(NULL),
 	fIORequestInfosByID(NULL),
 	fIORequestInfosByStruct(NULL),
-	fLastIORequestID(0),
 	fVNodeCountingEnabled(false)
 {
 	mutex_init(&fLock, "userlandfs volume");
@@ -742,13 +748,18 @@ Volume::DoIterativeFDIO(int fd, int32 requestID, void* clientCookie,
 		RETURN_ERROR(B_NO_MEMORY);
 	}
 
+	// From here on the kernel calls the finished hook and notifies the request.
+	error = _HandOverIORequest(requestID, &request);
+	if (error != B_OK) {
+		delete cookie;
+		RETURN_ERROR(error);
+	}
+
 	// we need another reference, so we can still access the cookie below
 	cookie->AcquireReference();
 
-// TODO: Up to this point we're responsible for calling the finished hook on
-// error!
 	// call the kernel function
-	error = do_iterative_fd_io(fd, request, &_IterativeFDIOGetVecs,
+	do_iterative_fd_io(fd, request, &_IterativeFDIOGetVecs,
 		&_IterativeFDIOFinished, cookie);
 
 	// unset the vecs -- they are on the stack an will become invalid when we
@@ -758,7 +769,9 @@ Volume::DoIterativeFDIO(int fd, int32 requestID, void* clientCookie,
 	cookie->vecCount = 0;
 	cookie->ReleaseReference();
 
-	return error;
+	// An error has already been reported through the hook and the request. Don't
+	// return it, or the server would clean up a second time.
+	return B_OK;
 }
 
 
@@ -770,6 +783,10 @@ Volume::NotifyIORequest(int32 requestID, status_t status)
 	status_t error = _FindIORequest(requestID, &request);
 	if (error != B_OK)
 		RETURN_ERROR(error);
+
+	// The request may be gone as soon as it is notified.
+	if (!_TakeIORequest(requestID, true))
+		RETURN_ERROR(B_BAD_VALUE);
 
 	notify_io_request(request, status);
 	return B_OK;
@@ -798,9 +815,6 @@ Volume::Mount(const char* device, uint32 flags, const char* parameters)
 
 	// enable vnode counting
 	fVNodeCountingEnabled = true;
-
-	// init IORequest ID's
-	fLastIORequestID = 0;
 
 	// mount
 	status_t error = _Mount(device, flags, parameters);
@@ -1204,24 +1218,18 @@ Volume::DoIO(void* _node, void* cookie, io_request* ioRequest)
 		return error;
 	}
 
-	IORequestRemover requestRemover(this, requestID);
-
 	// get a free port
 	RequestPort* port = fFileSystem->GetPortPool()->AcquirePort();
-	if (!port) {
-		notify_io_request(ioRequest, B_ERROR);
-		return B_ERROR;
-	}
+	if (!port)
+		return _IORequestFailed(requestID, ioRequest, B_ERROR);
 	PortReleaser _(fFileSystem->GetPortPool(), port);
 
 	// prepare the request
 	RequestAllocator allocator(port->GetPort());
 	DoIORequest* request;
 	error = AllocateRequest(allocator, &request);
-	if (error != B_OK) {
-		notify_io_request(ioRequest, error);
-		return error;
-	}
+	if (error != B_OK)
+		return _IORequestFailed(requestID, ioRequest, error);
 
 	request->volume = fUserlandVolume;
 	request->node = vnode->clientNode;
@@ -1236,19 +1244,14 @@ Volume::DoIO(void* _node, void* cookie, io_request* ioRequest)
 	KernelRequestHandler handler(this, DO_IO_REPLY);
 	DoIOReply* reply;
 
-	// TODO: when to notify the io_request?
 	error = _SendRequest(port, &allocator, &handler, (Request**)&reply);
-	if (error != B_OK)
-		return error;
-	RequestReleaser requestReleaser(port, reply);
+	if (error == B_OK) {
+		RequestReleaser requestReleaser(port, reply);
+		error = reply->error;
+	}
 
-	// process the reply
-	if (reply->error != B_OK)
-		return reply->error;
-
-	requestRemover.Detach();
-
-	return B_OK;
+	return error == B_OK
+		? B_OK : _IORequestFailed(requestID, ioRequest, error);
 }
 
 
@@ -4612,13 +4615,9 @@ Volume::_RegisterIORequest(io_request* request, int32* requestID)
 {
 	MutexLocker _(fLock);
 
-	// get the next free ID
-	while (fIORequestInfosByID->Lookup(++fLastIORequestID) != NULL) {
-	}
-
 	// allocate the info
 	IORequestInfo* info = new(std::nothrow) IORequestInfo(request,
-		++fLastIORequestID);
+		atomic_add(&sLastIORequestID, 1) + 1);
 	if (info == NULL)
 		return B_NO_MEMORY;
 
@@ -4636,15 +4635,61 @@ Volume::_RegisterIORequest(io_request* request, int32* requestID)
 status_t
 Volume::_UnregisterIORequest(int32 requestID)
 {
+	return _TakeIORequest(requestID, false) ? B_OK : B_ENTRY_NOT_FOUND;
+}
+
+
+/*!	Unregisters the request. Returns whether it was still registered, i.e.
+	whether the caller is the one who has to finish it.
+*/
+bool
+Volume::_TakeIORequest(int32 requestID, bool unlessHandedOver)
+{
 	MutexLocker _(fLock);
 
-	if (IORequestInfo* info = fIORequestInfosByID->Lookup(requestID)) {
-		fIORequestInfosByID->Remove(info);
-		fIORequestInfosByStruct->Remove(info);
-		return B_OK;
-	}
+	IORequestInfo* info = fIORequestInfosByID->Lookup(requestID);
+	if (info == NULL || (unlessHandedOver && info->handedOver))
+		return false;
 
-	return B_ENTRY_NOT_FOUND;
+	fIORequestInfosByID->Remove(info);
+	fIORequestInfosByStruct->Remove(info);
+	delete info;
+	return true;
+}
+
+
+/*!	Finishes the request with the given error, unless somebody else has done
+	that or is going to. Returns what the io() hook has to return.
+*/
+status_t
+Volume::_IORequestFailed(int32 requestID, io_request* request, status_t error)
+{
+	// If the request is not ours anymore, it may still be in progress. On an
+	// error the VFS would not wait for it, but free it right away. The waiter
+	// gets the actual status from the request.
+	if (!_TakeIORequest(requestID, true))
+		return B_OK;
+
+	// On B_UNSUPPORTED the VFS goes on using the request itself.
+	if (error != B_UNSUPPORTED)
+		notify_io_request(request, error);
+	return error;
+}
+
+
+//!	Marks the request as one that do_iterative_fd_io() finishes.
+status_t
+Volume::_HandOverIORequest(int32 requestID, io_request** request)
+{
+	MutexLocker _(fLock);
+
+	IORequestInfo* info = fIORequestInfosByID->Lookup(requestID);
+	if (info == NULL || info->handedOver)
+		return B_ENTRY_NOT_FOUND;
+
+	info->handedOver = true;
+	*request = info->request;
+	return B_OK;
 }
 
 

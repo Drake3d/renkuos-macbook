@@ -23,6 +23,7 @@
 #include "../kernel_emu.h"
 #include "../RequestThread.h"
 
+#include "HaikuKernelFileSystem.h"
 #include "HaikuKernelIORequest.h"
 #include "HaikuKernelNode.h"
 #include "HaikuKernelVolume.h"
@@ -324,25 +325,31 @@ do_iterative_fd_io(int fd, io_request *_request, iterative_io_get_vecs getVecs,
 	size_t fileVecCount = DoIterativeFDIORequest::MAX_VECS;
 	status_t error = getVecs(_cookie, _request, request->offset,
 		request->length, fileVecs, &fileVecCount);
-	if (error != B_OK && error != B_BUFFER_OVERFLOW)
+	if (error != B_OK && error != B_BUFFER_OVERFLOW) {
+		if (finished != NULL)
+			finished(_cookie, _request, error, false, 0);
 		return error;
+	}
 
 	// create a cookie
 	HaikuKernelIterativeFDIOCookie* cookie
 		= new(std::nothrow) HaikuKernelIterativeFDIOCookie(fd, request, getVecs,
 			finished, _cookie);
 	if (cookie == NULL) {
-		finished(_cookie, _request, B_NO_MEMORY, false, 0);
+		if (finished != NULL)
+			finished(_cookie, _request, B_NO_MEMORY, false, 0);
 		return B_NO_MEMORY;
 	}
 
 	// send the request
-// TODO: Up to this point we should call the finished hook on error!
 	error = UserlandFS::KernelEmu::do_iterative_fd_io(
 		request->volume->GetID(), fd, request->id, cookie, fileVecs,
 		fileVecCount);
 	if (error != B_OK) {
+		// the kernel has not taken over the request
 		delete cookie;
+		if (finished != NULL)
+			finished(_cookie, _request, error, false, 0);
 		return error;
 	}
 
@@ -414,6 +421,9 @@ notify_io_request(io_request* _request, status_t status)
 	// send the request
 	UserlandFS::KernelEmu::notify_io_request(request->volume->GetID(),
 		request->id, status);
+
+	static_cast<HaikuKernelFileSystem*>(FileSystem::GetInstance())
+		->FinishIORequest(request);
 }
 
 

@@ -34,6 +34,7 @@ public:
 			HaikuKernelIORequest* GetIORequest(int32 requestID);
 			void				PutIORequest(HaikuKernelIORequest* request,
 									int32 refCount = 1);
+			void				FinishIORequest(HaikuKernelIORequest* request);
 
 			HaikuKernelNode::Capabilities* GetNodeCapabilities(
 									fs_vnode_ops* ops);

@@ -20,13 +20,15 @@ struct HaikuKernelIORequest : IORequestInfo {
 
 	HaikuKernelVolume*		volume;
 	int32					refCount;
+	bool					finished;
 	HaikuKernelIORequest*	hashLink;
 
 	HaikuKernelIORequest(HaikuKernelVolume* volume, const IORequestInfo& info)
 		:
 		IORequestInfo(info),
 		volume(volume),
-		refCount(1)
+		refCount(1),
+		finished(false)
 	{
 	}
 };

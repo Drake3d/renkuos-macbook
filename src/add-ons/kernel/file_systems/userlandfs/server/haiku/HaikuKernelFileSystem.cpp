@@ -236,6 +236,23 @@ HaikuKernelFileSystem::PutIORequest(HaikuKernelIORequest* request,
 }
 
 
+/*!	Puts the initial reference, which the request keeps until it is done. Does
+	nothing when called again; the caller must have a reference of its own then.
+*/
+void
+HaikuKernelFileSystem::FinishIORequest(HaikuKernelIORequest* request)
+{
+	AutoLocker<Locker> locker(fLock);
+
+	if (request->finished)
+		return;
+	request->finished = true;
+	locker.Unlock();
+
+	PutIORequest(request);
+}
+
+
 // GetVNodeCapabilities
 HaikuKernelNode::Capabilities*
 HaikuKernelFileSystem::GetNodeCapabilities(fs_vnode_ops* ops)

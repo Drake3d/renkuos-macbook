@@ -281,6 +281,12 @@ private:
 			status_t			_RegisterIORequest(io_request* request,
 									int32* requestID);
 			status_t			_UnregisterIORequest(int32 requestID);
+			bool				_TakeIORequest(int32 requestID,
+									bool unlessHandedOver);
+			status_t			_IORequestFailed(int32 requestID,
+									io_request* request, status_t error);
+			status_t			_HandOverIORequest(int32 requestID,
+									io_request** request);
 			status_t 			_FindIORequest(io_request* request,
 									int32* requestID);
 			status_t 			_FindIORequest(int32 requestID,
@@ -316,7 +322,6 @@ private:
 			VNodeMap*			fVNodes;
 			IORequestIDMap*		fIORequestInfosByID;
 			IORequestStructMap*	fIORequestInfosByStruct;
-			int32				fLastIORequestID;
 	volatile bool				fVNodeCountingEnabled;
 };
 
