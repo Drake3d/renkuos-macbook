@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 name			apfs
 version			%HAIKU_VERSION%
 architecture	%HAIKU_PACKAGING_ARCH%

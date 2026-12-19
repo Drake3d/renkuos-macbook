@@ -40,6 +40,7 @@ struct apfs_attribute;
 #define APFS_DECMPFS_ZLIB_FORK			4	// zlib chunks, classic fork
 #define APFS_DECMPFS_LZVN_ATTRIBUTE		7	// LZVN; 0x06 first = stored raw
 #define APFS_DECMPFS_LZVN_FORK			8	// LZVN chunks, offset table
+#define APFS_DECMPFS_PLAIN_ATTRIBUTE	9	// uncompressed, after one 0xcc byte
 #define APFS_DECMPFS_LZFSE_ATTRIBUTE	11	// LZFSE
 #define APFS_DECMPFS_LZFSE_FORK			12	// LZFSE chunks, offset table
 

@@ -526,7 +526,7 @@ apfs_lookup(fs_volume* _volume, fs_vnode* _directory, const char* name,
 		// On the heap: kernel stacks are small and the iterator holds a
 		// name buffer.
 		DirectoryIterator* iterator
-			= new(std::nothrow) DirectoryIterator(directory);
+			= new(std::nothrow) DirectoryIterator(directory, false);
 		if (iterator == NULL)
 			return B_NO_MEMORY;
 		ObjectDeleter<DirectoryIterator> iteratorDeleter(iterator);

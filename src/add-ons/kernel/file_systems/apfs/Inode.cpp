@@ -798,7 +798,8 @@ Inode::ReadLink(char* buffer, size_t* _bufferSize)
 // #pragma mark - DirectoryIterator
 
 
-DirectoryIterator::DirectoryIterator(Inode* directory)
+// Lookup() finds its own position, so rewind can be false for it.
+DirectoryIterator::DirectoryIterator(Inode* directory, bool rewind)
 	:
 	fDirectory(directory),
 	fIterator(NULL),
@@ -827,7 +828,7 @@ DirectoryIterator::DirectoryIterator(Inode* directory)
 		return;
 	}
 	fStatus = fIterator->InitCheck();
-	if (fStatus == B_OK)
+	if (fStatus == B_OK && rewind)
 		fStatus = Rewind();
 }
 

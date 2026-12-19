@@ -163,7 +163,8 @@ private:
 // The entries of one directory, in on-disk order.
 class DirectoryIterator {
 public:
-								DirectoryIterator(Inode* directory);
+								DirectoryIterator(Inode* directory,
+									bool rewind = true);
 								~DirectoryIterator();
 
 			status_t			InitCheck() const { return fStatus; }
