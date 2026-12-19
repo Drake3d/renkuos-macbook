@@ -27,7 +27,12 @@
 	[L]	Linux include/sound/cs42l42.h and cs42l42.c: the CS42L42 register
 		names and timings; the CS42L83 shares its register map.
 	All four are GPL; only facts were taken from them, no code. The
-	SSM3515 and CS42L42 datasheets themselves have not been checked yet.
+	amplifier and headphone codec values were then checked against:
+	[A]	the SSM3515 datasheet, Analog Devices, Rev. A.
+	[C]	the CS42L42 datasheet, Cirrus Logic, DS1083F8. There is no public
+		one for the CS42L83.
+	The CS8409 has no public datasheet that we know of, so what is marked
+	[D] for it rests on that trace alone.
 */
 
 
@@ -89,11 +94,12 @@ static const struct {
 	{ 0x2e, 3 },
 };
 
-// SSM3515 amplifier registers, named as in the Linux ssm3515 driver [S]
-#define AMP_POWER					0x00	// bit 0: software power-down
+// SSM3515 amplifier registers, named as in the Linux ssm3515 driver [S][A]
+#define AMP_POWER					0x00
+#define AMP_POWER_DOWN				0x01
 #define AMP_GAIN_EDGE				0x01
 #define AMP_DAC_CONTROL				0x02	// bit 6: mute, 2-0: rate range
-#define AMP_DAC_VOLUME				0x03	// 0.375 dB steps, higher is louder
+#define AMP_DAC_VOLUME				0x03	// 0.375 dB steps, higher is quieter
 #define AMP_SAI_CONTROL1			0x04
 #define AMP_SAI_CONTROL2			0x05	// TDM slot
 #define AMP_STATUS					0x0a	// fault and warning bits
@@ -339,12 +345,14 @@ i2c_read(hda_codec* codec, uint8 address, uint8 reg, uint8* _value)
 static void
 amplifier_power_down(hda_codec* codec, uint8 address)
 {
-	i2c_write(codec, address, AMP_POWER, 0x01);
+	i2c_write(codec, address, AMP_POWER, AMP_POWER_DOWN);
 }
 
 
 /*!	The sequence [D] traced from macOS, in the same order except that the
-	amplifier is powered up last, once it is set up.
+	amplifier is powered up last, once it is set up. That also turns its
+	automatic power-down off, which is on after a reset [A]: it starts after
+	only 2048 silent samples, and waking up audibly fades the next sound in.
 */
 static void
 amplifier_setup(hda_codec* codec, uint8 address, uint8 slot)
@@ -353,7 +361,7 @@ amplifier_setup(hda_codec* codec, uint8 address, uint8 slot)
 	i2c_write(codec, address, AMP_GAIN_EDGE, 0x11);
 	i2c_write(codec, address, AMP_DAC_VOLUME, sAmplifierVolume);
 	i2c_write(codec, address, AMP_SAI_CONTROL1, 0x51);
-		// TDM, 24 bit clocks per slot
+		// TDM, 32 bit clocks per slot, data taken on the falling edge
 	i2c_write(codec, address, AMP_DAC_CONTROL, 0x32);
 		// 32-48 kHz
 	i2c_write(codec, address, AMP_POWER, 0x00);
@@ -380,7 +388,7 @@ vendor_init(hda_codec* codec)
 	write_coef(codec, 0x17, 0x0000);
 	write_coef(codec, 0x18, 0x0000);
 	write_coef(codec, CS8409_DEV_CFG3, 0x0000);
-	for (uint16 index = 0x19; index <= 0x57; index++)
+	for (uint16 index = 0x19; index <= 0x58; index++)
 		write_coef(codec, index, 0x8000);
 			// ASP transmit and receive slots off
 	write_coef(codec, 0x0a, 0x0000);
@@ -762,16 +770,11 @@ headphone_codec_init(hda_codec* codec)
 
 	codec_write(codec, 0x1103, 0x22);	// PWR_CTL3
 	codec_write(codec, 0x1129, 0x01);	// HS_CLAMP_DISABLE
-	codec_write(codec, 0x1320, 0x0f);	// TSRS_PLUG_INT_MASK: all masked
-	codec_write(codec, 0x131b, 0x03);	// CODEC_INT_MASK
 	codec_write(codec, 0x2302, 0x3f);	// MIXER_ADC_VOL: muted
 	codec_write(codec, 0x1f01, 0x00);	// DAC_CTL1
 	codec_write(codec, 0x1121, 0xa6);	// HS_SWITCH_CTL
-	for (uint16 reg = 0x1316; reg <= 0x131a; reg++)
-		codec_write(codec, reg, 0x00);	// interrupt masks
-	codec_write(codec, 0x131c, 0x1a);	// SRCPL_INT_MASK
-	codec_write(codec, 0x131e, 0x00);	// VPMON_INT_MASK
-	codec_write(codec, 0x131f, 0x00);	// PLL_LOCK_INT_MASK
+	// The reset left every interrupt masked, and nothing here handles them;
+	// the status registers work all the same [C].
 
 	// reading the status registers clears them
 	static const uint16 kStatus[] = {
@@ -856,9 +859,9 @@ static void
 headphone_codec_on(hda_codec* codec)
 {
 	// internal clocks and PLL, fixed for 44.1 kHz
-	codec_write(codec, 0x1007, 0x10);	// FSYNC_P_LOWER area, as traced
-	codec_write(codec, 0x1009, 0x02);
-	codec_write(codec, 0x120c, 0x02);
+	codec_write(codec, 0x1007, 0x10);	// SRC_CTL: equalizer bypassed
+	codec_write(codec, 0x1009, 0x02);	// MCLK_CTL: 256 clocks per sample
+	codec_write(codec, 0x120c, 0x02);	// PLL_DIV_CFG1: divide by 4
 	codec_write(codec, 0x1502, 0xff);	// PLL_DIV_FRAC0
 	codec_write(codec, 0x1503, 0x9c);	// PLL_DIV_FRAC1
 	codec_write(codec, 0x1504, 0x70);	// PLL_DIV_FRAC2
