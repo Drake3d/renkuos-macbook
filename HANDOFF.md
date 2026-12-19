@@ -1,6 +1,7 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-19 (APFS moves to userland, reviewed and fixed). Read this first when continuing on another
+Last updated 2026-12-19 (APFS goes into the tree as a kernel driver; SPI lock
+PR passes CI; nightly being repaired). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -33,9 +34,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
     MacBook and the Dell and pushed.
   - APFS work not on `macbook` yet, pushed here as a backup on 2026-12-19 (no
-    PR; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (tip `4a494b51d9`,
-    the current direction) and `apfs-readonly` (tip `6b02b4d440`, the reviewed
-    in-kernel version). See "APFS in userland".
+    PR; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`4a494b51d9`,
+    reference only now) and `apfs-readonly` (`6b02b4d440`, the in-kernel
+    version, the current direction). **Newer commits of both are only on the
+    M1 Mac** (`5dc20ab7f3` and `a39b0777ec`). See "APFS in the kernel".
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
@@ -257,13 +259,18 @@ separate build fix as its own commit after it.
   - #1674 spi: hold the bus lock around every transfer: open since
     2026-12-18 (branch `spi-bus-lock` on `fork`, from `9896f587d3`). It
     answers Kevin Adams' question on #928 about two peripherals on one
-    controller. Needs one approval. Its CI failed once, on "boot
-    x86_gcc2h" (run 50431300989): a kernel panic in
+    controller. Needs one approval; nobody has reviewed it yet.
+    All seven checks pass since 2026-12-19 on `fc8d046d70`, which is the
+    same code as `92da5a275c` with a new commit date. Do not push to the
+    branch without need: it reruns the checks and cancels an approval.
+    The first CI run failed on "boot x86_gcc2h": a kernel panic in
     VMTranslationMap::UnmapArea() ("page ... has mapping for area ...,
     but has no translation map entry") while the "notify" team was being
-    deleted. SPI is not in that log, 24 other PR runs passed the check,
-    and no report of this panic was found, so it looks unrelated; someone
-    with write access must re-run the job. The other six checks passed.
+    deleted. It is intermittent and not ours: found in four other PRs
+    since 2026-12-12 (#1264, #1464, #853, #1013), explained in the user's
+    comment on the PR. The cause is unknown and no issue was found for it;
+    the user chose not to file one for now. If it returns, a maintainer can
+    re-run the job.
     Not tested with two peripherals: the
     MacBook has only one on that bus.
   - #930 fs_shell: declare the UTF conversions with fs_shell's size
@@ -341,22 +348,21 @@ Nobody else has an SPI keyboard or trackpad PR.
 | Wi-Fi BCM4350 | #1358 is for the BCM4360 (14e4:43a0); #1518 edits `brcmfmac/driver.cpp` | Not a duplicate; a rebase if #1518 merges first. |
 | Brightness | #1438 edits `intel_extreme/mode.cpp` | Conflicts with ours; rebase. |
 | FAT | #977, #1615 edit the same file | Both merge cleanly with ours. |
-| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Another route to the same goal, no common files, also for our userland version. Our PR is on hold until it is decided and the maintainers have been asked; see `apfs-pr/`. |
+| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Still open on 2026-12-19. Our kernel driver merges with it without conflicts. Our PR waits until it is merged and we have tested against it; see `apfs-pr/in-kernel-plan.md`. |
 
-## APFS in userland (decided 2026-12-18)
+## APFS in the kernel (decided 2026-12-19)
 
-The driver now runs in `userlandfs_server` instead of the kernel. Details,
-test results and open points: `apfs-pr/userland-plan.md`.
+The read-only driver goes into the RenkuOS tree as a native kernel driver.
+Details, test results, the next MacBook test and the PR conditions:
+`apfs-pr/in-kernel-plan.md`. On hold since 2026-12-19 at the user's request,
+until they run that test.
 
-- Mount with `mount_apfs <device> <directory> [<volume name or index>]`.
-  There is no automatic mounting yet.
-- A crash of the driver ends only the server. It is slower: about 70 s
-  against 11 s for 9,039 small files, in QEMU.
-- It needed three fixes to RenkuOS's userlandfs, partly in its kernel part.
-  They help other file systems too and could be a first PR of their own.
-- Kevin's reviewer went over it: three blockers, all fixed. Not available on
-  the 32-bit hybrid (gcc 2.95).
-- No PR until #1556 is decided and the maintainers have been asked.
+- Branch `apfs-readonly`. Passes every VM test; this version has not run on
+  real hardware yet.
+- The userland version crashed on the MacBook, through a bug in userlandfs
+  that is fixed on `apfs-userland`.
+- No PR before #1556 is merged, tested against, and the user says go.
+- Open question to the user: optional package or in every image.
 - **`macbook` images still contain the old in-kernel driver from before the
   reviews. Do not plug unknown APFS drives into a machine that runs them.**
 
@@ -611,6 +617,13 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    images use CI's own UserBuildConfig: no personal packages, no
    firmware. If the nightly fails at "Brand the build" again, newer hrev
    tags from RenkuOS may be needed here.
+   The nightly of 2026-12-19 failed at once ("cross-compiler ... not found"):
+   the merge of 2026-12-18 pins buildtools in `.github/toolchain.pin`, and no
+   compiler image existed here for that pin. After a merge that changes that
+   file, run the `toolchain` workflow on `macbook` before the nightly. Started
+   on 2026-12-19: toolchain run 50485775435, then the nightly; not finished
+   when this was written, so check both. The last good nightly is of
+   2026-12-18, from `5f37454366`, before the merge.
    No issue: CI set-up notes only.
 10. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
    model (all nine SPI MacBooks mapped to their pads) instead of assuming
@@ -637,8 +650,9 @@ again (the test copies are gone with the 2026-11-26 image).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
 - spi-pr2/: the SPI controller PR, ready to open once #1674 merges: the
   patch, the PR text and the stress test script.
-- apfs-pr/: userland-plan.md (the current APFS direction, its review and
-  tests); why the PR is on hold and talking points for the maintainers.
+- apfs-pr/: in-kernel-plan.md (the current APFS direction); userland-plan.md
+  (the version before it) and hold-and-talking-points.md (the review of the
+  kernel driver), both kept for reference.
 - todo-next-week.md: the to-do list for the week of 2026-11-30.
 - bluetooth-fixes-shelved.patch: the paused Bluetooth fixes (#16-#18).
 - apfs-snapshots-shelved.patch, trackpad-machine-model.patch: shelved

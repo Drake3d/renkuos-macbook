@@ -1,5 +1,8 @@
 # APFS as a userland add-on (decided 2026-12-18)
 
+**Replaced on 2026-12-19 by in-kernel-plan.md.** Kept for reference. The MacBook
+test below was run and the server crashed; see the new plan.
+
 David decided to start with a userland driver. Branch `apfs-userland` in
 the personal repository, and in /Volumes/Source/apfs-work, tip 4a494b51d9 (nine commits on main
 76688df9fd). The in-kernel version stays on `apfs-readonly`. The PR hold in

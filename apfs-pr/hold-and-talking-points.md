@@ -1,5 +1,8 @@
 # Read-only APFS driver: PR on hold
 
+**The direction was decided on 2026-12-19: a kernel driver in the tree. Current
+state and conditions: in-kernel-plan.md.** The rest is the state of 2026-12-18.
+
 **Since 2026-12-18 the plan is a userland add-on first; see userland-plan.md.**
 The hold still applies. What follows describes the in-kernel version. With the
 userland add-on, a crash no longer takes the system down, which was the
