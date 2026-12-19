@@ -16,8 +16,7 @@
 #include "pch_spi.h"
 
 
-// Generic SPI ports of the Intel LPSS. Device IDs from the platform
-// controller hub datasheets.
+// Generic SPI ports of the Intel LPSS, as listed in src/data/ids/pci.ids.
 static const uint16 kPchSpiDevices[] = {
 	0x9d29, 0x9d2a,		// Sunrise Point-LP (Skylake-U, Kaby Lake-U)
 	0xa129, 0xa12a,		// Sunrise Point-H

@@ -87,8 +87,10 @@ configure_port(pch_spi_info* bus, const spi_device_config* config)
 	uint32 divider = (bus->clock + config->speed_hz - 1) / config->speed_hz;
 	if (divider == 0)
 		divider = 1;
-	if (divider > 0x1000)
-		divider = 0x1000;
+	if (divider > 0x1000) {
+		// The port can't go this slow, and must not run faster than asked.
+		return B_NOT_SUPPORTED;
+	}
 
 	uint32 sscr0 = SSCR0_RIM | SSCR0_TIM
 		| (((divider - 1) << SSCR0_SCR_SHIFT) & SSCR0_SCR_MASK);
@@ -138,14 +140,19 @@ pio_transfer(pch_spi_info* bus, const spi_device_config* config,
 	const uint8* tx = (const uint8*)transfer.tx_buffer;
 	uint8* rx = (uint8*)transfer.rx_buffer;
 
-	// Allow ten times the time on the wire, and at least 10 ms.
-	bigtime_t wire = (bigtime_t)transfer.length * 8 * 1000000
-		/ config->speed_hz;
-	bigtime_t deadline = system_time() + max_c(wire * 10, 10000);
+	// Give up once no word moved for ten times as long as a full window takes
+	// on the wire, and at least 10 ms. Counting from the last word, and taking
+	// the time before the status, keeps a thread that was off the CPU for a
+	// while from seeing a timeout when the port did its work meanwhile.
+	bigtime_t window = (bigtime_t)PCH_SSP_FIFO_WINDOW * config->bits_per_word
+		* 1000000 / config->speed_hz;
+	bigtime_t timeout = max_c(window * 10, 10000);
+	bigtime_t deadline = system_time() + timeout;
 
 	size_t sent = 0;
 	size_t received = 0;
 	while (received < words) {
+		bigtime_t now = system_time();
 		uint32 status = read32(bus, PCH_SSP_SSSR);
 
 		if (sent < words && sent - received < PCH_SSP_FIFO_WINDOW
@@ -162,6 +169,7 @@ pio_transfer(pch_spi_info* bus, const spi_device_config* config,
 			}
 			write32(bus, PCH_SSP_SSDR, value);
 			sent++;
+			deadline = system_time() + timeout;
 		}
 
 		if ((status & SSSR_RNE) != 0) {
@@ -176,6 +184,7 @@ pio_transfer(pch_spi_info* bus, const spi_device_config* config,
 					*(uint32*)word = value;
 			}
 			received++;
+			deadline = system_time() + timeout;
 			continue;
 		}
 
@@ -185,7 +194,7 @@ pio_transfer(pch_spi_info* bus, const spi_device_config* config,
 			return B_IO_ERROR;
 		}
 
-		if (system_time() > deadline) {
+		if (now > deadline) {
 			ERROR("transfer timed out, %" B_PRIuSIZE " of %" B_PRIuSIZE
 				" words\n", received, words);
 			return B_TIMED_OUT;
@@ -237,20 +246,6 @@ transfer(spi_bus_cookie cookie, const spi_device_config* config,
 	// Leave the port off between messages.
 	write32(bus, PCH_SSP_SSCR0, read32(bus, PCH_SSP_SSCR0) & ~SSCR0_SSE);
 	return status;
-}
-
-
-static status_t
-acquire_bus(spi_bus_cookie cookie)
-{
-	return mutex_lock(&((pch_spi_info*)cookie)->lock);
-}
-
-
-static void
-release_bus(spi_bus_cookie cookie)
-{
-	mutex_unlock(&((pch_spi_info*)cookie)->lock);
 }
 
 
@@ -327,14 +322,14 @@ struct scan_context {
 //!	Checks one ACPI device and registers it if it is on this bus. Says why
 //	a device is passed over when it is one of the controller's children or
 //	looks like an Apple device, so a missing peripheral can be traced from
-//	the syslog alone.
-static void
+//	the syslog alone. Returns whether to look at the devices below it, too.
+static bool
 scan_device(scan_context* context, acpi_handle object, const char* path,
 	const char* hid, char** cidList, bool haveInfo)
 {
 	pch_spi_info* bus = context->bus;
-	bool verbose = context->children
-		|| (hid != NULL && strncmp(hid, "APP", 3) == 0);
+	bool isApple = hid != NULL && strncmp(hid, "APP", 3) == 0;
+	bool verbose = context->children || isApple;
 	const char* name = hid != NULL ? hid : "no _HID";
 
 	int64 sta;
@@ -344,7 +339,10 @@ scan_device(scan_context* context, acpi_handle object, const char* path,
 			TRACE_ALWAYS("%s (%s): _STA 0x%" B_PRIx64 ", not present\n", path,
 				name, sta);
 		}
-		return;
+		// Below an absent device that is not functioning either, nothing is
+		// present, and its methods may touch registers that are not backed
+		// (ACPI 6.3.7).
+		return (sta & ACPI_STA_DEVICE_FUNCTIONING) != 0;
 	}
 
 	spi_crs crs = {};
@@ -357,7 +355,7 @@ scan_device(scan_context* context, acpi_handle object, const char* path,
 		// Take such a device when it sits right below us, on chip select 0
 		// with default settings; its driver reads the properties.
 		acpi_handle dsm;
-		if (context->children
+		if (context->children && isApple
 			&& gACPI->get_handle(object, "_DSM", &dsm) == B_OK) {
 			TRACE_ALWAYS("%s (%s): no SpiSerialBus in _CRS, taking it as a "
 				"child with _DSM properties\n", path, name);
@@ -374,7 +372,7 @@ scan_device(scan_context* context, acpi_handle object, const char* path,
 						name);
 				}
 			}
-			return;
+			return true;
 		}
 	}
 
@@ -386,12 +384,12 @@ scan_device(scan_context* context, acpi_handle object, const char* path,
 		TRACE_ALWAYS("%s (%s): SpiSerialBus names \"%s\"%s, not this "
 			"controller\n", path, name, crs.source,
 			crs.controller == NULL ? " (unresolved)" : "");
-		return;
+		return true;
 	}
 
 	if (!haveInfo) {
 		TRACE_ALWAYS("%s: SPI device, but its _HID/_CID can't be read\n", path);
-		return;
+		return true;
 	}
 
 	if (crs.config.speed_hz == 0)
@@ -405,6 +403,7 @@ scan_device(scan_context* context, acpi_handle object, const char* path,
 		context->found++;
 	else
 		ERROR("registering %s failed: %s\n", path, strerror(status));
+	return true;
 }
 
 
@@ -421,12 +420,13 @@ scan_callback(acpi_handle object, uint32 nestingLevel, void* _context,
 		return AE_OK;
 
 	char* hid = NULL;
-	char* cidList[8] = { NULL };
+	char* cidList[9] = { NULL };
+		// one more than asked for, so the list always ends with NULL
 	bool haveInfo = gACPI->get_device_info((const char*)path.pointer, &hid,
 		cidList, 8, NULL, NULL) == B_OK;
 
-	scan_device(context, object, (const char*)path.pointer, hid, cidList,
-		haveInfo);
+	bool descend = scan_device(context, object, (const char*)path.pointer, hid,
+		cidList, haveInfo);
 
 	free(hid);
 	for (int i = 0; cidList[i] != NULL; i++)
@@ -434,7 +434,8 @@ scan_callback(acpi_handle object, uint32 nestingLevel, void* _context,
 	free(path.pointer);
 
 	// Never end the walk early: a sibling may still be ours.
-	return AE_OK;
+	// AE_CTRL_DEPTH only skips what is below this device.
+	return descend ? AE_OK : AE_CTRL_DEPTH;
 }
 
 
@@ -501,13 +502,23 @@ init_bus(device_node* node, void** busCookie)
 		return bus->registers_area;
 	}
 
+	uint32 clock = read32(bus, PCH_LPSS_CLOCK_PARAMS);
+	if (clock == 0xffffffff) {
+		// Nothing decodes this address: the controller is off or hidden.
+		// Do not program it.
+		ERROR("no controller at 0x%" B_PRIxPHYSADDR "\n", bus->base_addr);
+		delete_area(bus->registers_area);
+		bus->registers_area = -1;
+		return B_DEVICE_NOT_FOUND;
+	}
+
 	// Take the function and its DMA out of reset.
 	write32(bus, PCH_LPSS_RESETS, 0);
 	write32(bus, PCH_LPSS_RESETS, LPSS_RESETS_FUNC | LPSS_RESETS_IDMA);
 
 	// Use the clock divider the firmware set, Apple's EFI drives the
 	// keyboard already; only if the clock is off, run it undivided.
-	uint32 clock = read32(bus, PCH_LPSS_CLOCK_PARAMS);
+	clock = read32(bus, PCH_LPSS_CLOCK_PARAMS);
 	uint32 m = (clock >> LPSS_CLOCK_M_SHIFT) & LPSS_CLOCK_M_MASK;
 	uint32 n = (clock >> LPSS_CLOCK_N_SHIFT) & LPSS_CLOCK_N_MASK;
 	if ((clock & LPSS_CLOCK_EN) == 0 || m == 0 || n == 0 || m > n) {
@@ -521,8 +532,6 @@ init_bus(device_node* node, void** busCookie)
 	// Software chip select, released.
 	write32(bus, PCH_LPSS_CS_CONTROL, LPSS_CS_SW_MODE | LPSS_CS_HIGH);
 	write32(bus, PCH_SSP_SSCR0, 0);
-
-	mutex_init(&bus->lock, "pch_spi");
 
 	TRACE_ALWAYS("controller at 0x%" B_PRIxPHYSADDR ", clock %" B_PRIu32
 		" Hz\n", bus->base_addr, bus->clock);
@@ -538,7 +547,6 @@ uninit_bus(void* busCookie)
 	pch_spi_info* bus = (pch_spi_info*)busCookie;
 
 	write32(bus, PCH_SSP_SSCR0, 0);
-	mutex_destroy(&bus->lock);
 	if (bus->registers_area >= 0)
 		delete_area(bus->registers_area);
 	bus->registers_area = -1;
@@ -573,8 +581,8 @@ static spi_sim_interface sPchSpiDeviceModule = {
 	set_sim,
 	transfer,
 	scan_bus,
-	acquire_bus,
-	release_bus,
+	NULL,	// acquire bus, the bus manager's lock is enough
+	NULL,	// release bus
 };
 
 

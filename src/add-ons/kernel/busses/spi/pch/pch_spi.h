@@ -12,7 +12,6 @@ extern "C" {
 }
 
 #include <bus/PCI.h>
-#include <lock.h>
 #include <spi.h>
 
 
@@ -28,8 +27,7 @@ extern "C" {
 
 
 // Installed below drivers/, not busses/: the device manager already looks
-// there for Intel LPSS ports (PCI class 0x11/0x80), so the driver works from
-// its own package on an unchanged kernel.
+// there for Intel LPSS ports (PCI class 0x11/0x80).
 #define PCH_SPI_PCI_DEVICE_MODULE_NAME "drivers/spi/pch_spi/pci/driver_v1"
 #define PCH_SPI_SIM_MODULE_NAME "drivers/spi/pch_spi/device/v1"
 
@@ -70,8 +68,8 @@ extern "C" {
 #define		LPSS_CLOCK_N_MASK	0x7fff
 #define		LPSS_CLOCK_UPDATE	(1u << 31)
 #define PCH_LPSS_RESETS			(PCH_LPSS_PRIV + 0x04)
-#define		LPSS_RESETS_FUNC	(1u << 2)
-#define		LPSS_RESETS_IDMA	0x3
+#define		LPSS_RESETS_FUNC	0x3
+#define		LPSS_RESETS_IDMA	(1u << 2)
 #define PCH_LPSS_CS_CONTROL		(PCH_LPSS_PRIV + 0x24)
 #define		LPSS_CS_SW_MODE		(1u << 0)	// chip select driven by software
 #define		LPSS_CS_HIGH		(1u << 1)	// level of the chip select line
@@ -106,8 +104,6 @@ typedef struct {
 
 	acpi_handle				acpiHandle;		// the controller's ACPI node
 	uint32					clock;			// SSP clock in Hz
-
-	mutex					lock;
 } pch_spi_info;
 
 
