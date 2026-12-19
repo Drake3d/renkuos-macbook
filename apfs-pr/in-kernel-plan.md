@@ -69,7 +69,8 @@ case-sensitive, 1 snapshot), driver `a39b0777ec`:
 The driver binary built there is identical to the tested one. A full image with
 the personal packages boots in QEMU and reads 3,004 files and 80 symlinks
 correctly, in two mounts; bfs_shell and fat_shell still work with the fs_shell
-fixes. That full image has not run on the MacBook.
+fixes. The ISO built from that commit (hrev60072+3425) boots in QEMU through
+UEFI and BIOS, and works on the MacBook (2026-12-19).
 
 ## How to repeat the MacBook test
 

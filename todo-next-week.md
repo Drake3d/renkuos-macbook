@@ -80,7 +80,8 @@ See apfs-pr/in-kernel-plan.md.
 - [x] Push the newest APFS commits to the personal repository as a backup.
 - [ ] After #1556 is merged: rebase, test against it, 32-bit build, review, PR.
 - [x] Replace the old in-kernel driver on `macbook` (`5ee16a0b50`).
-- [ ] Build a new ISO from `macbook` and install it when wanted.
+- [x] Build a new ISO from `macbook`: works on the MacBook (2026-12-19).
+- [ ] Try that ISO on the Dell.
 - [ ] Decide whether the userlandfs and fs_shell fixes go to RenkuOS first.
 
 ## Parked (no action planned)

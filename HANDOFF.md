@@ -34,7 +34,9 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
     MacBook and the Dell and pushed.
     Then `5ee16a0b50` (2026-12-19, pushed): the old APFS driver replaced by
-    the reviewed one from `apfs-readonly`, tested on the MacBook.
+    the reviewed one from `apfs-readonly`, tested on the MacBook. The full
+    image built from it on the M1 Mac (hrev60072+3425, 2026-12-19) works on
+    the MacBook; not tried on the Dell yet.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -365,10 +367,9 @@ Details, test results, the next MacBook test and the PR conditions:
 - No PR before #1556 is merged, tested against, and the user says go.
 - Open question to the user: optional package or in every image.
 - **Images built before `5ee16a0b50` contain the old driver from before the
-  reviews, the haiku-nightly-anyboot.iso of 2026-12-18 on the M1 Mac
-  included. Do not plug unknown APFS drives into a machine that runs them.**
-  The MacBook itself has the new driver as a package; installing an older
-  image brings the old one back.
+  reviews. Do not plug unknown APFS drives into a machine that runs them.**
+  The image of 2026-12-19 (hrev60072+3425) has the new driver. The Dell needs
+  it too before an unknown APFS drive is plugged in there.
 
 ## Done (all on `macbook`, tested unless noted)
 
