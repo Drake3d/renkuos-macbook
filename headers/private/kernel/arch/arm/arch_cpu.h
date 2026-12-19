@@ -102,6 +102,19 @@ DEFINE_ARM_SET_REG(tpidrprw, p15, 0, c13, c0, 4)
 #undef DEFINE_ARM_SET_REG
 
 
+static inline uint32
+arm_get_mvfr0(void)
+{
+	uint32 res;
+	asm volatile ("vmrs %0, mvfr0" : "=r" (res));
+	return res;
+}
+
+
+/* True if the VFP has 32 double registers (d0-d31), false for VFPv3-D16 */
+extern bool gARMHasVFPD32;
+
+
 static inline addr_t
 arm_get_fp(void)
 {
@@ -112,6 +125,7 @@ arm_get_fp(void)
 
 
 void arch_cpu_invalidate_TLB_page(addr_t page);
+void arm_sync_icache_page(phys_addr_t physicalAddress);
 
 static inline void
 arch_cpu_pause(void)

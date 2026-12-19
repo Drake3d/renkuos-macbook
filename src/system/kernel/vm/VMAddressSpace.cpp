@@ -114,6 +114,17 @@ VMAddressSpace::~VMAddressSpace()
 }
 
 
+/*!	Returns whether the current thread holds the write lock exactly once, and
+	no read lock besides it, so that WriteUnlock() really unlocks it.
+*/
+bool
+VMAddressSpace::IsWriteLockedOnce() const
+{
+	return fLock.holder == thread_get_current_thread_id()
+		&& fLock.owner_count == RW_LOCK_WRITER_COUNT_BASE;
+}
+
+
 /*static*/ status_t
 VMAddressSpace::Init()
 {
@@ -214,6 +225,7 @@ VMAddressSpace::Create(team_id teamID, addr_t base, size_t size, bool kernel,
 
 	// add the aspace to the global hash table
 	rw_lock_write_lock(&sAddressSpaceTableLock);
+	ASSERT(addressSpace->ID() >= 0);
 	sAddressSpaceTable.InsertUnchecked(addressSpace);
 	rw_lock_write_unlock(&sAddressSpaceTableLock);
 
@@ -303,15 +315,14 @@ VMAddressSpace::DebugGet(team_id teamID)
 /*static*/ void
 VMAddressSpace::_DeleteIfUnreferenced(team_id id)
 {
-	rw_lock_write_lock(&sAddressSpaceTableLock);
-
 	bool remove = false;
+
+	rw_lock_write_lock(&sAddressSpaceTableLock);
 	VMAddressSpace* addressSpace = sAddressSpaceTable.Lookup(id);
 	if (addressSpace != NULL && addressSpace->fRefCount == 0) {
 		sAddressSpaceTable.RemoveUnchecked(addressSpace);
 		remove = true;
 	}
-
 	rw_lock_write_unlock(&sAddressSpaceTableLock);
 
 	if (remove)

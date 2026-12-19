@@ -73,6 +73,13 @@ BBitmap::Private::ReconnectToAppServer()
 }
 
 
+int32
+BBitmap::Private::ServerToken() const
+{
+	return fBitmap->_ServerToken();
+}
+
+
 /*!	\brief Returns the number of bytes per row needed to store the actual
 		   bitmap data (not including any padding) given a color space and a
 		   row width.
@@ -1065,7 +1072,8 @@ BBitmap::_InitObject(BRect bounds, color_space colorSpace, uint32 flags,
 	} else {
 		// bounds is in floats and might be valid but much larger than what we
 		// can handle the size could not be expressed in int32
-		double realSize = bounds.Width() * bounds.Height();
+		double realSize = ((double)bounds.Width() + 1)
+			* ((double)bounds.Height() + 1);
 		if (realSize > (double)(INT_MAX / 4)) {
 			fprintf(stderr, "bitmap bounds is much too large: "
 				"BRect(%.1f, %.1f, %.1f, %.1f)\n",
@@ -1080,6 +1088,12 @@ BBitmap::_InitObject(BRect bounds, color_space colorSpace, uint32 flags,
 		else if (bytesPerRow < bpr)
 // NOTE: How does R5 behave?
 			error = B_BAD_VALUE;
+		else if ((int64)bytesPerRow * (bounds.IntegerHeight() + 1) > INT_MAX) {
+			// The size below is computed in int32 and would wrap around (the
+			// app_server refuses such bitmaps too); bytesPerRow can come
+			// from an archive of another team.
+			error = B_BAD_VALUE;
+		}
 	}
 	// allocate the bitmap buffer
 	if (error == B_OK) {

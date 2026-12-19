@@ -49,6 +49,7 @@ public:
 									{ return rw_lock_write_lock(&fLock); }
 			void				WriteUnlock()
 									{ rw_lock_write_unlock(&fLock); }
+			bool				IsWriteLockedOnce() const;
 
 			int32				RefCount() const
 									{ return fRefCount; }
@@ -163,8 +164,12 @@ void
 VMAddressSpace::Put()
 {
 	team_id id = fID;
-	if (atomic_add(&fRefCount, -1) == 1)
-		_DeleteIfUnreferenced(id);
+	if (atomic_add(&fRefCount, -1) == 1) {
+		if (id >= 0)
+			_DeleteIfUnreferenced(id);
+		else
+			delete this;
+	}
 }
 
 

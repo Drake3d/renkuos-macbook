@@ -2,7 +2,6 @@
 # subdirectory.
 local packages = [ FFilterByBuildFeatures
 	APFS
-	AppleSMC@x86,x86_64
 	AppleSPIInput@x86,x86_64
 	BroadcomBluetooth@x86,x86_64
 	BroadcomWifi@x86,x86_64
@@ -33,8 +32,10 @@ if $(HAIKU_BUILD_TYPE) = regular {
 	if $(TARGET_ARCH) = x86_64 {
 		packages += Atheros10kWifiFirmwares ;
 	}
+	packages += IntelBluetoothFirmwares ;
 	packages += MediatekWifiFirmwares ;
 	packages += RealtekRtw88WifiFirmwares ;
+	packages += IntelSofBaytrailFirmware ;
 }
 
 local archDependentPackages =

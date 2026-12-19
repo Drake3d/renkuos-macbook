@@ -1,5 +1,7 @@
 SubDir HAIKU_TOP src add-ons kernel drivers sensor ;
 
 SubInclude HAIKU_TOP src add-ons kernel drivers sensor acpi_als ;
-SubInclude HAIKU_TOP src add-ons kernel drivers sensor apple_smc ;
+# apple_smc (our sensors driver) is not built: RenkuOS's own apple_smc in
+# drivers/power has the same target name and drives the same device.
+SubInclude HAIKU_TOP src add-ons kernel drivers sensor kionix_accel ;
 
