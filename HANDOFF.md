@@ -32,8 +32,8 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     user's edit that removed the extra copy; it is no longer needed.
     Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
     MacBook and the Dell and pushed.
-  - APFS work not on `macbook` yet, **only on the M1 Mac, not pushed**, in the
-    worktree /Volumes/Source/apfs-work: `apfs-userland` (tip `4a494b51d9`,
+  - APFS work not on `macbook` yet, pushed here as a backup on 2026-12-19 (no
+    PR; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (tip `4a494b51d9`,
     the current direction) and `apfs-readonly` (tip `6b02b4d440`, the reviewed
     in-kernel version). See "APFS in userland".
   - The old local branches `apfs` and `apple-spi-input` were deleted on

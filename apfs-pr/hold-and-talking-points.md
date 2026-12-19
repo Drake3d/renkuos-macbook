@@ -12,7 +12,7 @@ strongest argument against it; the costs are speed and no automatic mounting.
 2. David has asked the maintainers whether a separate built-in driver is
    wanted next to it.
 
-Branch: `apfs-readonly`, local only, in /Volumes/Source/apfs-work (from
+Branch: `apfs-readonly`, in the personal repository and in /Volumes/Source/apfs-work (from
 RenkuOS main 76688df9fd, tip 6b02b4d440). Six commits: Apple's decoder unchanged, fixes to
 it, two fixes to fs_shell (they could be a PR of their own), the driver, the
 tests.
