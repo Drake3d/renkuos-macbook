@@ -96,6 +96,7 @@ Decmpfs::_InAttribute() const
 	return fType == APFS_DECMPFS_RAW_ATTRIBUTE
 		|| fType == APFS_DECMPFS_ZLIB_ATTRIBUTE
 		|| fType == APFS_DECMPFS_LZVN_ATTRIBUTE
+		|| fType == APFS_DECMPFS_PLAIN_ATTRIBUTE
 		|| fType == APFS_DECMPFS_LZFSE_ATTRIBUTE;
 }
 
@@ -424,7 +425,10 @@ Decmpfs::_DecodeZlib(const uint8* input, size_t inputLength, uint8* output,
 	size_t decoded = outputLength - stream.avail_out;
 	inflateEnd(&stream);
 
-	if ((result != Z_STREAM_END && result != Z_OK) || decoded != outputLength)
+	// Most zlib chunks macOS writes lack the checksum at the end. zlib then
+	// reports Z_BUF_ERROR, although all of the data is there.
+	if ((result != Z_STREAM_END && result != Z_OK && result != Z_BUF_ERROR)
+		|| decoded != outputLength)
 		return B_BAD_DATA;
 	return B_OK;
 }
@@ -439,6 +443,12 @@ Decmpfs::_Decode(const uint8* input, size_t inputLength, uint8* output,
 			if (inputLength < outputLength)
 				return B_BAD_DATA;
 			memcpy(output, input, outputLength);
+			return B_OK;
+		case APFS_DECMPFS_PLAIN_ATTRIBUTE:
+			if (inputLength < 1 || input[0] != 0xcc
+				|| inputLength - 1 < outputLength)
+				return B_BAD_DATA;
+			memcpy(output, input + 1, outputLength);
 			return B_OK;
 		case APFS_DECMPFS_ZLIB_ATTRIBUTE:
 		case APFS_DECMPFS_ZLIB_FORK:
