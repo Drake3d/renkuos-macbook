@@ -1,7 +1,7 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
 Last updated 2026-12-19 (APFS goes into the tree as a kernel driver; SPI lock
-PR passes CI; nightly being repaired). Read this first when continuing on another
+PR passes CI; nightly repaired). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -619,10 +619,10 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    The nightly of 2026-12-19 failed at once ("cross-compiler ... not found"):
    the merge of 2026-12-18 pins buildtools in `.github/toolchain.pin`, and no
    compiler image existed here for that pin. After a merge that changes that
-   file, run the `toolchain` workflow on `macbook` before the nightly. Started
-   on 2026-12-19: toolchain run 50485775435, then the nightly; not finished
-   when this was written, so check both. The last good nightly is of
-   2026-12-18, from `5f37454366`, before the merge.
+   file, run the `toolchain` workflow on `macbook` before the nightly. Done
+   on 2026-12-19 (toolchain run 50485775435, 45 min). The nightly after it,
+   run 50490058607, passed: `c4117f02d6` builds and boots in QEMU on x86_64
+   and x86_gcc2h, published as build00025.
    No issue: CI set-up notes only.
 10. Shelved by choice: picking the trackpad size from the Mac's SMBIOS
    model (all nine SPI MacBooks mapped to their pads) instead of assuming

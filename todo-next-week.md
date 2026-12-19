@@ -64,8 +64,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 
 ## Waiting or in progress (2026-12-19)
 
-- [ ] Nightly: check that the toolchain run 50485775435 and the nightly after
-      it passed (HANDOFF.md, open item 9).
+- [x] Nightly: compiler images rebuilt, and the nightly passes again
+      (HANDOFF.md, open item 9).
 - [ ] #1674 SPI lock: all checks pass, waits for an approval. Once merged:
       rebase `pch-spi`, rebuild, ask the user, open SPI part 2.
 
