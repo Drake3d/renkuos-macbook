@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  */
 #ifndef APFS_VOLUME_H
 #define APFS_VOLUME_H
@@ -41,6 +42,8 @@ public:
 			const apfs_superblock& SuperBlock() const
 									{ return *fSuperBlock; }
 			bool				IsCaseSensitive() const;
+			// Directory entries are sorted by a hash of their name.
+			bool				HasHashedNames() const;
 			BTree*				FileSystemTree() const
 									{ return fFileSystemTree; }
 

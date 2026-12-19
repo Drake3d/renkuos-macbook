@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 SubDir HAIKU_TOP src tests add-ons kernel file_systems apfs apfs_shell ;
 
 # Runs the APFS driver on the build host against an image file:

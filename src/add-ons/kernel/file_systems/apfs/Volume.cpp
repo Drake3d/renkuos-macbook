@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Mounting one volume of a container.
  * Source: Apple File System Reference, revision 2020-06-22, "Mounting an
@@ -68,6 +69,15 @@ Volume::IsCaseSensitive() const
 }
 
 
+bool
+Volume::HasHashedNames() const
+{
+	return (fSuperBlock->IncompatibleFeatures()
+		& (APFS_INCOMPAT_CASE_INSENSITIVE
+			| APFS_INCOMPAT_NORMALIZATION_INSENSITIVE)) != 0;
+}
+
+
 void
 Volume::_ListVolumes()
 {
@@ -91,14 +101,16 @@ Volume::_ListVolumes()
 status_t
 Volume::_ChooseVolume(const char* args, uint32* _index)
 {
-	// Mount parameter "volume=<index or name>".
+	// Mount parameter "volume=<index or name>". A name may contain spaces.
 	const char* wanted = NULL;
 	char buffer[APFS_VOLNAME_LEN];
 	if (args != NULL) {
 		const char* option = strstr(args, "volume=");
 		if (option != NULL) {
 			option += strlen("volume=");
-			size_t length = strcspn(option, " ,;");
+			size_t length = strcspn(option, ",;\n");
+			while (length > 0 && option[length - 1] == ' ')
+				length--;
 			if (length >= sizeof(buffer))
 				length = sizeof(buffer) - 1;
 			memcpy(buffer, option, length);
@@ -214,6 +226,21 @@ Volume::Mount(const char* deviceName, uint32 flags, const char* args)
 	if (fSuperBlock->IsEncrypted()) {
 		ERROR("volume \"%s\" is encrypted (FileVault); encrypted volumes "
 			"are not supported yet\n", fInfo.name);
+		return B_NOT_SUPPORTED;
+	}
+
+	// A sealed volume keeps its extents in another tree, and a volume whose
+	// restore did not finish is not complete.
+	uint64 incompatible = fSuperBlock->IncompatibleFeatures();
+	if ((incompatible & ~APFS_INCOMPAT_SUPPORTED) != 0) {
+		ERROR("volume \"%s\" cannot be mounted: %s (features %#" B_PRIx64
+			")\n", fInfo.name,
+			(incompatible & APFS_INCOMPAT_SEALED_VOLUME) != 0
+				? "sealed volumes are not supported"
+				: (incompatible & APFS_INCOMPAT_INCOMPLETE_RESTORE) != 0
+					? "its restore was not finished"
+					: "it needs a newer driver",
+			incompatible);
 		return B_NOT_SUPPORTED;
 	}
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*
 Copyright (c) 2015-2016, Apple Inc. All rights reserved.
 
@@ -513,6 +514,9 @@ sml_m:
   opc_len = 1;
   if (src_len <= opc_len)
     return; // source truncated
+  // No earlier match: there is no distance to use again.
+  if (D == 0)
+    goto invalid_match_distance;
   M = (size_t)extract(opc, 0, 4);
   PTR_LEN_INC(src_ptr, src_len, opc_len);
   goto copy_match;
@@ -530,6 +534,9 @@ lrg_m:
   opc_len = 2;
   if (src_len <= opc_len)
     return; // source truncated
+  // No earlier match: there is no distance to use again.
+  if (D == 0)
+    goto invalid_match_distance;
   M = src_ptr[1] + 16;
   PTR_LEN_INC(src_ptr, src_len, opc_len);
   goto copy_match;

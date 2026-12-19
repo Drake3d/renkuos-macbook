@@ -4,6 +4,7 @@
  *
  * Unicode data: Copyright (c) 1991-2024 Unicode, Inc., distributed
  * under the Unicode License v3 (https://www.unicode.org/license.txt).
+ * SPDX-License-Identifier: Unicode-3.0
  */
 #ifndef APFS_UNICODE_TABLES_H
 #define APFS_UNICODE_TABLES_H

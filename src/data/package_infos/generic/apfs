@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 name			apfs
 version			%HAIKU_VERSION%
 architecture	%HAIKU_PACKAGING_ARCH%
@@ -13,10 +14,12 @@ vendor			"RenkuOS"
 copyrights		{
 	"2026 RenkuOS Contributors"
 	"2015-2016 Apple Inc. (LZFSE/LZVN decoder)"
+	"1991-2024 Unicode, Inc. (character data)"
 }
 licenses		{
 	"MIT"
 	"BSD (3-clause)"
+	"Unicode v3"
 }
 
 provides {

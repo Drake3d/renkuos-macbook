@@ -1187,6 +1187,7 @@ copy_entry(FSDomain *sourceDomain, const char *source,
 		if (bytesRead < 0) {
 			fprintf(stderr, "Error: Failed to read symlink `%s': %s\n", source,
 				fssh_strerror(bytesRead));
+			return bytesRead;
 		}
 		linkTo[bytesRead] = '\0';	// always NULL-terminate
 

@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Inodes, file data and directories.
  * Source: Apple File System Reference, revision 2020-06-22: "File-System
@@ -73,6 +74,8 @@ int
 apfs_compare_file_extent_key(const void* _key, uint16 keyLength,
 	const void* _target, void* context)
 {
+	if (keyLength < sizeof(apfs_j_key))
+		return -1;
 	int result = apfs_compare_j_key(_key, sizeof(apfs_j_key), _target,
 		context);
 	if (result != 0)
@@ -86,6 +89,95 @@ apfs_compare_file_extent_key(const void* _key, uint16 keyLength,
 	if (key->LogicalAddress() != target->LogicalAddress())
 		return key->LogicalAddress() < target->LogicalAddress() ? -1 : 1;
 	return 0;
+}
+
+
+//!	Orders keys that hold a 16-bit name length and a name after the j_key_t.
+static int
+order_names(const uint8* a, uint16 aLength, const uint8* b, uint16 bLength)
+{
+	const size_t kNameOffset = sizeof(apfs_j_key) + sizeof(uint16);
+	if (aLength < kNameOffset || bLength < kNameOffset)
+		return 1;
+
+	aLength -= kNameOffset;
+	bLength -= kNameOffset;
+	int result = memcmp(a + kNameOffset, b + kNameOffset,
+		aLength < bLength ? aLength : bLength);
+	if (result != 0)
+		return result;
+	return (int)aLength - (int)bLength;
+}
+
+
+static int
+order_fs_keys(const uint8* a, uint16 aLength, const uint8* b, uint16 bLength,
+	bool hashedNames)
+{
+	// A key without a whole j_key_t has no place in the tree.
+	if (aLength < sizeof(apfs_j_key) || bLength < sizeof(apfs_j_key))
+		return 1;
+
+	int result = apfs_compare_j_key(a, sizeof(apfs_j_key), b, NULL);
+	if (result != 0)
+		return result;
+
+	switch (((const apfs_j_key*)a)->Type()) {
+		case APFS_TYPE_FILE_EXTENT:
+			if (bLength < sizeof(apfs_j_file_extent_key))
+				return 1;
+			return apfs_compare_file_extent_key(a, aLength, b, NULL);
+
+		case APFS_TYPE_XATTR:
+			return order_names(a, aLength, b, bLength);
+
+		case APFS_TYPE_DIR_REC:
+		{
+			if (!hashedNames)
+				return order_names(a, aLength, b, bLength);
+
+			// Names with the same hash and length compare equal.
+			if (aLength < sizeof(apfs_j_drec_hashed_key)
+				|| bLength < sizeof(apfs_j_drec_hashed_key))
+				return 1;
+			uint32 aHash = B_LENDIAN_TO_HOST_INT32(
+				((const apfs_j_drec_hashed_key*)a)->name_len_and_hash);
+			uint32 bHash = B_LENDIAN_TO_HOST_INT32(
+				((const apfs_j_drec_hashed_key*)b)->name_len_and_hash);
+			if (aHash != bHash)
+				return aHash < bHash ? -1 : 1;
+			return 0;
+		}
+
+		default:
+			return 0;
+	}
+}
+
+
+static int
+order_fs_keys_plain(const void* a, uint16 aLength, const void* b,
+	uint16 bLength)
+{
+	return order_fs_keys((const uint8*)a, aLength, (const uint8*)b, bLength,
+		false);
+}
+
+
+static int
+order_fs_keys_hashed(const void* a, uint16 aLength, const void* b,
+	uint16 bLength)
+{
+	return order_fs_keys((const uint8*)a, aLength, (const uint8*)b, bLength,
+		true);
+}
+
+
+static apfs_key_order
+key_order_for(Volume* volume)
+{
+	return volume->HasHashedNames()
+		? order_fs_keys_hashed : order_fs_keys_plain;
 }
 
 
@@ -148,7 +240,7 @@ Inode::Init()
 
 	apfs_j_key key;
 	key.Set(fID, APFS_TYPE_INODE);
-	uint16 valueLength = blockSize;
+	uint16 valueLength = blockSize < UINT16_MAX ? blockSize : UINT16_MAX;
 	status_t status = fVolume->FileSystemTree()->FindExact(&key,
 		apfs_compare_j_key, NULL, value, &valueLength);
 	if (status != B_OK)
@@ -188,6 +280,7 @@ Inode::Init()
 
 	if (IsSymlink()) {
 		// The size of a symlink is the length of its target.
+		fSize = 0;
 		char* target = (char*)malloc(B_PATH_NAME_LENGTH);
 		if (target == NULL)
 			return B_NO_MEMORY;
@@ -213,6 +306,18 @@ Inode::Init()
 		}
 	}
 
+	if (fSize < 0) {
+		ERROR("inode %" B_PRIdINO ": bad size\n", fID);
+		return B_BAD_DATA;
+	}
+
+	// The contents are not on this disk; the holes must not pass for them.
+	if (IsDataless()) {
+		delete fDecmpfs;
+		fDecmpfs = NULL;
+		return B_OK;
+	}
+
 	// The file map needs the data on disk as is: uncompressed files only.
 	if (IsFile() && (!IsCompressed() || fDecmpfs != NULL)) {
 		fCache = file_cache_create(fVolume->ID(), fID, fSize);
@@ -229,82 +334,134 @@ Inode::Init()
 }
 
 
+/*!	Finds the extent of a data stream that covers pos, and checks it.
+	Returns B_ENTRY_NOT_FOUND when there is none: a hole.
+*/
+status_t
+Inode::_FindExtentRecord(uint64 streamID, off_t pos, uint64* _start,
+	uint64* _length, uint64* _block)
+{
+	// Other records can have longer keys than an extent.
+	uint8* key = (uint8*)malloc(kMaxKeyLength);
+	if (key == NULL)
+		return B_NO_MEMORY;
+	MemoryDeleter keyDeleter(key);
+
+	apfs_j_file_extent_key target;
+	target.hdr.Set(streamID, APFS_TYPE_FILE_EXTENT);
+	target.logical_addr = B_HOST_TO_LENDIAN_INT64(pos);
+
+	// The key alone first: the value can belong to any kind of record.
+	uint16 keyLength = kMaxKeyLength;
+	status_t status = fVolume->FileSystemTree()->FindLessOrEqual(&target,
+		apfs_compare_file_extent_key, NULL, key, &keyLength, NULL, NULL);
+	if (status == B_BUFFER_OVERFLOW)
+		return B_BAD_DATA;
+	if (status != B_OK)
+		return status;
+
+	const apfs_j_file_extent_key* found = (const apfs_j_file_extent_key*)key;
+	if (keyLength < sizeof(apfs_j_key)
+		|| found->hdr.ObjectID() != (streamID & APFS_OBJ_ID_MASK)
+		|| found->hdr.Type() != APFS_TYPE_FILE_EXTENT)
+		return B_ENTRY_NOT_FOUND;
+	if (keyLength != sizeof(apfs_j_file_extent_key))
+		return B_BAD_DATA;
+
+	apfs_j_file_extent_val value;
+	uint16 valueLength = sizeof(value);
+	status = fVolume->FileSystemTree()->FindExact(found,
+		apfs_compare_file_extent_key, NULL, &value, &valueLength);
+	if (status == B_ENTRY_NOT_FOUND || status == B_BUFFER_OVERFLOW)
+		return B_BAD_DATA;
+	if (status != B_OK)
+		return status;
+	if (valueLength != sizeof(value))
+		return B_BAD_DATA;
+
+	uint32 blockSize = fVolume->BlockSize();
+	uint64 start = found->LogicalAddress();
+	uint64 length = value.Length();
+	uint64 block = value.PhysicalBlock();
+	uint64 blockCount = fVolume->GetContainer().BlockCount();
+	if (start % blockSize != 0 || length % blockSize != 0
+		|| start > (uint64)pos || length > (uint64)INT64_MAX - start
+		|| (block != 0 && (block >= blockCount
+			|| length / blockSize > blockCount - block))) {
+		ERROR("inode %" B_PRIdINO ": bad extent at %" B_PRIu64 "\n", fID,
+			start);
+		return B_BAD_DATA;
+	}
+
+	if ((uint64)pos >= start + length)
+		return B_ENTRY_NOT_FOUND;
+
+	*_start = start;
+	*_length = length;
+	*_block = block;
+	return B_OK;
+}
+
+
 status_t
 Inode::FindExtent(off_t pos, off_t* _diskOffset, off_t* _length)
 {
 	if (pos < 0 || pos >= fSize)
 		return B_BAD_VALUE;
 
-	uint8* key = (uint8*)malloc(kMaxKeyLength);
-	if (key == NULL)
-		return B_NO_MEMORY;
-	MemoryDeleter keyDeleter(key);
-
-	uint32 blockSize = fVolume->BlockSize();
 	off_t remaining = fSize - pos;
 
+	uint64 start;
+	uint64 extentLength;
+	uint64 block;
+	status_t status = _FindExtentRecord(fPrivateID, pos, &start,
+		&extentLength, &block);
+	if (status == B_OK) {
+		uint64 within = pos - start;
+		off_t length = extentLength - within;
+		if (length > remaining)
+			length = remaining;
+
+		// An extent without blocks reads as zeros.
+		*_diskOffset = block == 0
+			? -1 : (off_t)(block * fVolume->BlockSize() + within);
+		*_length = length;
+		return B_OK;
+	}
+	if (status != B_ENTRY_NOT_FOUND)
+		return status;
+
+	// A hole: it lasts until the next extent, or to the end of the file. An
+	// error here must not turn the rest of the file into zeros.
 	apfs_j_file_extent_key target;
 	target.hdr.Set(fPrivateID, APFS_TYPE_FILE_EXTENT);
 	target.logical_addr = B_HOST_TO_LENDIAN_INT64(pos);
 
-	apfs_j_file_extent_val value;
-	uint16 keyLength = kMaxKeyLength;
-	uint16 valueLength = sizeof(value);
-	status_t status = fVolume->FileSystemTree()->FindLessOrEqual(&target,
-		apfs_compare_file_extent_key, NULL, key, &keyLength, &value,
-		&valueLength);
-	if (status != B_OK && status != B_ENTRY_NOT_FOUND
-		&& status != B_BUFFER_OVERFLOW)
-		return status;
-
-	const apfs_j_file_extent_key* found = (const apfs_j_file_extent_key*)key;
-	if (status == B_OK && keyLength >= sizeof(apfs_j_file_extent_key)
-		&& valueLength >= sizeof(apfs_j_file_extent_val)
-		&& found->hdr.ObjectID() == fPrivateID
-		&& found->hdr.Type() == APFS_TYPE_FILE_EXTENT
-		&& (uint64)pos < found->LogicalAddress() + value.Length()) {
-		uint64 within = pos - found->LogicalAddress();
-		off_t length = value.Length() - within;
-		if (length > remaining)
-			length = remaining;
-
-		if (value.PhysicalBlock() == 0) {
-			// An extent without blocks reads as zeros.
-			*_diskOffset = -1;
-		} else {
-			uint64 block = value.PhysicalBlock() + within / blockSize;
-			if (block + (within % blockSize + length + blockSize - 1)
-					/ blockSize > fVolume->GetContainer().BlockCount()) {
-				ERROR("inode %" B_PRIdINO ": extent outside the container\n",
-					fID);
-				return B_BAD_DATA;
-			}
-			*_diskOffset = (off_t)block * blockSize + within % blockSize;
-		}
-		*_length = length;
-		return B_OK;
-	}
-
-	// A hole: it lasts until the next extent, or to the end of the file.
 	off_t holeLength = remaining;
-	BTreeIterator iterator(fVolume->FileSystemTree());
+	BTreeIterator iterator(fVolume->FileSystemTree(),
+		key_order_for(fVolume));
 	status = iterator.InitCheck();
 	if (status == B_OK)
 		status = iterator.Seek(&target, apfs_compare_file_extent_key, NULL);
-	if (status == B_OK) {
-		const uint8* nextKey;
-		const uint8* nextValue;
-		uint16 nextKeyLength;
-		uint16 nextValueLength;
-		if (iterator.GetNext(&nextKey, &nextKeyLength, &nextValue,
-				&nextValueLength) == B_OK
-			&& nextKeyLength >= sizeof(apfs_j_file_extent_key)) {
-			const apfs_j_file_extent_key* next
-				= (const apfs_j_file_extent_key*)nextKey;
-			if (next->hdr.ObjectID() == fPrivateID
-				&& next->hdr.Type() == APFS_TYPE_FILE_EXTENT
-				&& next->LogicalAddress() > (uint64)pos
-				&& (off_t)(next->LogicalAddress() - pos) < holeLength)
+	if (status != B_OK)
+		return status;
+
+	const uint8* nextKey;
+	const uint8* nextValue;
+	uint16 nextKeyLength;
+	uint16 nextValueLength;
+	status = iterator.GetNext(&nextKey, &nextKeyLength, &nextValue,
+		&nextValueLength);
+	if (status != B_OK && status != B_ENTRY_NOT_FOUND)
+		return status;
+	if (status == B_OK && nextKeyLength >= sizeof(apfs_j_file_extent_key)) {
+		const apfs_j_file_extent_key* next
+			= (const apfs_j_file_extent_key*)nextKey;
+		if (next->hdr.ObjectID() == (fPrivateID & APFS_OBJ_ID_MASK)
+			&& next->hdr.Type() == APFS_TYPE_FILE_EXTENT) {
+			if (next->LogicalAddress() <= (uint64)pos)
+				return B_BAD_DATA;
+			if (next->LogicalAddress() - pos < (uint64)holeLength)
 				holeLength = next->LogicalAddress() - pos;
 		}
 	}
@@ -395,6 +552,10 @@ Inode::ReadAt(off_t pos, void* buffer, size_t* _length)
 		*_length = 0;
 		return B_IS_A_DIRECTORY;
 	}
+	if (IsDataless()) {
+		*_length = 0;
+		return B_NOT_SUPPORTED;
+	}
 	if (IsCompressed()) {
 		*_length = 0;
 		if (!fReportedCompressed) {
@@ -423,21 +584,14 @@ Inode::_ReadStream(uint64 streamID, off_t size, off_t pos, void* buffer,
 	if (pos >= size || wanted == 0)
 		return B_OK;
 
-	off_t end = pos + wanted;
-	if (end > size || end < pos)
-		end = size;
+	off_t end = wanted < (uint64)(size - pos) ? pos + (off_t)wanted : size;
 
 	Container& container = fVolume->GetContainer();
 	uint32 blockSize = container.BlockSize();
 	uint8* block = (uint8*)malloc(blockSize);
-	uint8* key = (uint8*)malloc(kMaxKeyLength);
-	if (block == NULL || key == NULL) {
-		free(block);
-		free(key);
+	if (block == NULL)
 		return B_NO_MEMORY;
-	}
 	MemoryDeleter blockDeleter(block);
-	MemoryDeleter keyDeleter(key);
 
 	// The extent that covers the current position, if any.
 	bool haveExtent = false;
@@ -450,32 +604,10 @@ Inode::_ReadStream(uint64 streamID, off_t size, off_t pos, void* buffer,
 	while (pos < end) {
 		if (!haveExtent || (uint64)pos < extentStart
 			|| (uint64)pos >= extentStart + extentLength) {
-			apfs_j_file_extent_key target;
-			target.hdr.Set(streamID, APFS_TYPE_FILE_EXTENT);
-			target.logical_addr = B_HOST_TO_LENDIAN_INT64(pos);
-
-			apfs_j_file_extent_val value;
-			uint16 keyLength = kMaxKeyLength;
-			uint16 valueLength = sizeof(value);
-			status = fVolume->FileSystemTree()->FindLessOrEqual(&target,
-				apfs_compare_file_extent_key, NULL, key, &keyLength, &value,
-				&valueLength);
-
-			haveExtent = false;
-			if (status == B_OK && keyLength >= sizeof(apfs_j_file_extent_key)
-				&& valueLength >= sizeof(apfs_j_file_extent_val)) {
-				const apfs_j_file_extent_key* found
-					= (const apfs_j_file_extent_key*)key;
-				if (found->hdr.ObjectID() == streamID
-					&& found->hdr.Type() == APFS_TYPE_FILE_EXTENT
-					&& (uint64)pos < found->LogicalAddress() + value.Length()) {
-					haveExtent = true;
-					extentStart = found->LogicalAddress();
-					extentLength = value.Length();
-					extentBlock = value.PhysicalBlock();
-				}
-			} else if (status != B_OK && status != B_ENTRY_NOT_FOUND
-				&& status != B_BUFFER_OVERFLOW)
+			status = _FindExtentRecord(streamID, pos, &extentStart,
+				&extentLength, &extentBlock);
+			haveExtent = status == B_OK;
+			if (status != B_OK && status != B_ENTRY_NOT_FOUND)
 				break;
 			status = B_OK;
 		}
@@ -566,7 +698,8 @@ Inode::ReadAttribute(const apfs_attribute& attribute, off_t pos,
 status_t
 Inode::FindAttribute(const char* name, apfs_attribute* attribute)
 {
-	BTreeIterator iterator(fVolume->FileSystemTree());
+	BTreeIterator iterator(fVolume->FileSystemTree(),
+		key_order_for(fVolume));
 	status_t status = iterator.InitCheck();
 	if (status != B_OK)
 		return status;
@@ -624,6 +757,8 @@ Inode::FindAttribute(const char* name, apfs_attribute* attribute)
 			attribute->stream_id
 				= B_LENDIAN_TO_HOST_INT64(stream.xattr_obj_id);
 			attribute->size = B_LENDIAN_TO_HOST_INT64(stream.dstream.size);
+			if (attribute->size < 0)
+				return B_BAD_DATA;
 			return B_OK;
 		}
 		return B_BAD_DATA;
@@ -645,6 +780,8 @@ Inode::ReadLink(char* buffer, size_t* _bufferSize)
 	size_t length = B_PATH_NAME_LENGTH;
 	status_t status = GetEmbeddedAttribute(APFS_SYMLINK_EA_NAME,
 		(uint8*)target, &length);
+	if (status == B_BUFFER_OVERFLOW)
+		return B_NAME_TOO_LONG;
 	if (status != B_OK)
 		return status;
 
@@ -661,7 +798,8 @@ Inode::ReadLink(char* buffer, size_t* _bufferSize)
 // #pragma mark - DirectoryIterator
 
 
-DirectoryIterator::DirectoryIterator(Inode* directory)
+// Lookup() finds its own position, so rewind can be false for it.
+DirectoryIterator::DirectoryIterator(Inode* directory, bool rewind)
 	:
 	fDirectory(directory),
 	fIterator(NULL),
@@ -675,10 +813,7 @@ DirectoryIterator::DirectoryIterator(Inode* directory)
 	// Directory entries use hashed keys (j_drec_hashed_key_t) on volumes
 	// that are case- or normalization-insensitive, which every volume made
 	// by macOS 10.13 and later is; otherwise j_drec_key_t.
-	uint64 features = directory->GetVolume()->SuperBlock()
-		.IncompatibleFeatures();
-	fHashedNames = (features & (APFS_INCOMPAT_CASE_INSENSITIVE
-		| APFS_INCOMPAT_NORMALIZATION_INSENSITIVE)) != 0;
+	fHashedNames = directory->GetVolume()->HasHashedNames();
 
 	if (!directory->IsDirectory()) {
 		fStatus = B_NOT_A_DIRECTORY;
@@ -686,13 +821,14 @@ DirectoryIterator::DirectoryIterator(Inode* directory)
 	}
 
 	fIterator = new(std::nothrow) BTreeIterator(
-		directory->GetVolume()->FileSystemTree());
+		directory->GetVolume()->FileSystemTree(),
+		key_order_for(directory->GetVolume()));
 	if (fIterator == NULL) {
 		fStatus = B_NO_MEMORY;
 		return;
 	}
 	fStatus = fIterator->InitCheck();
-	if (fStatus == B_OK)
+	if (fStatus == B_OK && rewind)
 		fStatus = Rewind();
 }
 
@@ -811,6 +947,8 @@ static int
 compare_drec_hashed(const void* _key, uint16 keyLength, const void* _target,
 	void* context)
 {
+	if (keyLength < sizeof(apfs_j_key))
+		return -1;
 	int result = apfs_compare_j_key(_key, sizeof(apfs_j_key), _target,
 		context);
 	if (result != 0)
@@ -949,7 +1087,8 @@ AttributeIterator::AttributeIterator(Inode* inode)
 	fStatus(B_OK)
 {
 	fIterator = new(std::nothrow) BTreeIterator(
-		inode->GetVolume()->FileSystemTree());
+		inode->GetVolume()->FileSystemTree(),
+		key_order_for(inode->GetVolume()));
 	if (fIterator == NULL) {
 		fStatus = B_NO_MEMORY;
 		return;

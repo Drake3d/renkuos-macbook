@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  */
 #ifndef APFS_BTREE_H
 #define APFS_BTREE_H
@@ -19,6 +20,12 @@ typedef int (*apfs_key_compare)(const void* key, uint16 keyLength,
 	const void* target, void* context);
 
 
+// Compares two on-disk keys: < 0 if a sorts before b, > 0 if after, 0 if they
+// are equal or their order is not known.
+typedef int (*apfs_key_order)(const void* a, uint16 aLength, const void* b,
+	uint16 bLength);
+
+
 // One B-tree node in memory, with bounds-checked access to its table of
 // contents, keys and values.
 class BTreeNode {
@@ -28,7 +35,7 @@ public:
 
 			status_t			Init(uint32 blockSize);
 			// Checks the node read into Buffer(); info is the tree's fixed
-			// information (from the root, or NULL when this is the root).
+			// information, or NULL for the root, which holds it.
 			status_t			Validate(const apfs_btree_info_fixed* info);
 
 			uint8*				Buffer() const { return fBlock; }
@@ -93,6 +100,7 @@ public:
 private:
 			status_t			_ReadNode(apfs_oid_t oid, uint32 storage,
 									BTreeNode& node);
+			status_t			_MissingNode(apfs_oid_t oid) const;
 			uint32				_ChildStorage() const;
 			status_t			_Find(const void* target,
 									apfs_key_compare compare, void* context,
@@ -114,7 +122,9 @@ private:
 // climbs back up when a leaf is used up.
 class BTreeIterator {
 public:
-								BTreeIterator(BTree* tree);
+			// order tells whether one leaf follows another.
+								BTreeIterator(BTree* tree,
+									apfs_key_order order);
 								~BTreeIterator();
 
 			status_t			InitCheck() const { return fInitStatus; }
@@ -143,8 +153,14 @@ private:
 			status_t			_DescendLeftmost(int32 depth,
 									apfs_oid_t child, int32 expectedLevel);
 			status_t			_NextLeaf();
+			status_t			_RememberLastKey();
+			status_t			_CheckLeafOrder();
 
 			BTree*				fTree;
+			apfs_key_order		fOrder;
+			uint8*				fLastKey;
+			uint16				fLastKeyLength;
+			uint32				fEqualLeaves;
 			BTreeNode			fLeaf;
 			BTreeNode			fInner;
 			Level				fPath[kMaxDepth];

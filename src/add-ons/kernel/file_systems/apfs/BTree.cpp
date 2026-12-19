@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * B-tree node layout and search.
  * Source: Apple File System Reference, revision 2020-06-22, chapter
@@ -25,6 +26,12 @@
 
 
 static const uint32 kMaxTreeDepth = 16;
+
+// Leaves in a row an iterator accepts that are empty, or that begin with a
+// key its order function cannot tell from the one before. Intact trees have
+// hardly any; a damaged one must not keep the iterator busy.
+static const uint32 kMaxEmptyLeaves = 64;
+static const uint32 kMaxEqualLeaves = 16;
 
 
 BTreeNode::BTreeNode()
@@ -71,13 +78,18 @@ BTreeNode::Validate(const apfs_btree_info_fixed* info)
 {
 	const apfs_btree_node_phys* header = Header();
 
+	// Only the node the tree starts from may be a root: its own idea of key
+	// and value sizes must not replace the tree's further down.
+	if (header->IsRoot() != (info == NULL))
+		return B_BAD_DATA;
+
 	uint32 type = header->o.Type();
 	if (header->IsRoot()) {
 		if (type != APFS_OBJECT_TYPE_BTREE)
 			return B_BAD_DATA;
 		memcpy(&fFixed, &Info()->fixed, sizeof(fFixed));
 	} else {
-		if (type != APFS_OBJECT_TYPE_BTREE_NODE || info == NULL)
+		if (type != APFS_OBJECT_TYPE_BTREE_NODE)
 			return B_BAD_DATA;
 		memcpy(&fFixed, info, sizeof(fFixed));
 	}
@@ -103,8 +115,9 @@ BTreeNode::Validate(const apfs_btree_info_fixed* info)
 		return B_BAD_DATA;
 
 	if (header->IsFixedSize()
-		&& (fFixed.KeySize() == 0 || (header->IsLeaf()
-			&& fFixed.ValueSize() == 0)))
+		&& (fFixed.KeySize() == 0 || fFixed.KeySize() > UINT16_MAX
+			|| fFixed.ValueSize() > UINT16_MAX
+			|| (header->IsLeaf() && fFixed.ValueSize() == 0)))
 		return B_BAD_DATA;
 
 	return B_OK;
@@ -131,7 +144,8 @@ BTreeNode::KeyAt(uint32 index, const uint8** _key, uint16* _length) const
 		length = entry->k.Length();
 	}
 
-	if (fKeyStart + offset + length > fValueEnd)
+	uint32 available = fValueEnd - fKeyStart;
+	if (offset > available || length > available - offset)
 		return B_BAD_DATA;
 
 	*_key = fBlock + fKeyStart + offset;
@@ -260,7 +274,7 @@ BTree::_ReadNode(apfs_oid_t oid, uint32 storage, BTreeNode& node)
 		case APFS_OBJ_EPHEMERAL:
 			status = fContainer->ResolveEphemeral(oid, &address);
 			if (status != B_OK)
-				return status;
+				return _MissingNode(oid);
 			break;
 
 		case APFS_OBJ_VIRTUAL:
@@ -269,6 +283,8 @@ BTree::_ReadNode(apfs_oid_t oid, uint32 storage, BTreeNode& node)
 				return B_BAD_DATA;
 			apfs_omap_val value;
 			status = fObjectMap->Lookup(oid, fTransactionID, &value);
+			if (status == B_ENTRY_NOT_FOUND)
+				return _MissingNode(oid);
 			if (status != B_OK)
 				return status;
 			if ((value.Flags() & APFS_OMAP_VAL_ENCRYPTED) != 0)
@@ -294,6 +310,17 @@ BTree::_ReadNode(apfs_oid_t oid, uint32 storage, BTreeNode& node)
 		return B_BAD_DATA;
 	}
 	return B_OK;
+}
+
+
+/*!	A node the tree refers to does not exist. That is damage: callers take
+	B_ENTRY_NOT_FOUND to mean that the tree has no such record.
+*/
+status_t
+BTree::_MissingNode(apfs_oid_t oid) const
+{
+	ERROR("B-tree node %" B_PRIu64 " is missing\n", oid);
+	return B_BAD_DATA;
 }
 
 
@@ -352,7 +379,7 @@ BTree::_Find(const void* target, apfs_key_compare compare, void* context,
 		status = _ReadNode(oid, storage, node);
 		if (status != B_OK)
 			return status;
-		status = node.Validate(&fInfo.fixed);
+		status = node.Validate(depth == 0 ? NULL : &fInfo.fixed);
 		if (status != B_OK) {
 			ERROR("damaged B-tree node %" B_PRIu64 "\n", oid);
 			return status;
@@ -430,20 +457,30 @@ BTree::_Find(const void* target, apfs_key_compare compare, void* context,
 // #pragma mark - BTreeIterator
 
 
-BTreeIterator::BTreeIterator(BTree* tree)
+BTreeIterator::BTreeIterator(BTree* tree, apfs_key_order order)
 	:
 	fTree(tree),
+	fOrder(order),
+	fLastKey(NULL),
+	fLastKeyLength(0),
+	fEqualLeaves(0),
 	fLeafDepth(-1),
 	fAtEnd(true)
 {
 	fInitStatus = fLeaf.Init(tree->fContainer->BlockSize());
 	if (fInitStatus == B_OK)
 		fInitStatus = fInner.Init(tree->fContainer->BlockSize());
+	if (fInitStatus == B_OK) {
+		fLastKey = (uint8*)malloc(tree->fContainer->BlockSize());
+		if (fLastKey == NULL)
+			fInitStatus = B_NO_MEMORY;
+	}
 }
 
 
 BTreeIterator::~BTreeIterator()
 {
+	free(fLastKey);
 }
 
 
@@ -454,7 +491,7 @@ BTreeIterator::_ReadLevel(int32 depth, apfs_oid_t oid, BTreeNode& node)
 	status_t status = fTree->_ReadNode(oid, storage, node);
 	if (status != B_OK)
 		return status;
-	status = node.Validate(&fTree->fInfo.fixed);
+	status = node.Validate(depth == 0 ? NULL : &fTree->fInfo.fixed);
 	if (status != B_OK) {
 		ERROR("damaged B-tree node %" B_PRIu64 "\n", oid);
 		return status;
@@ -506,9 +543,10 @@ BTreeIterator::Seek(const void* target, apfs_key_compare compare,
 
 			memcpy(fLeaf.Buffer(), node.Buffer(),
 				fTree->fContainer->BlockSize());
-			status = fLeaf.Validate(&fTree->fInfo.fixed);
+			status = fLeaf.Validate(depth == 0 ? NULL : &fTree->fInfo.fixed);
 			if (status != B_OK)
 				return status;
+			fEqualLeaves = 0;
 			fPath[depth].oid = oid;
 			fPath[depth].index = found;
 			fPath[depth].count = count;
@@ -574,7 +612,7 @@ BTreeIterator::_DescendLeftmost(int32 depth, apfs_oid_t child,
 		if (fInner.IsLeaf()) {
 			memcpy(fLeaf.Buffer(), fInner.Buffer(),
 				fTree->fContainer->BlockSize());
-			status = fLeaf.Validate(&fTree->fInfo.fixed);
+			status = fLeaf.Validate(depth == 0 ? NULL : &fTree->fInfo.fixed);
 			if (status != B_OK)
 				return status;
 			fLeafDepth = depth;
@@ -596,7 +634,11 @@ BTreeIterator::_NextLeaf()
 {
 	// Climb until a level has an entry to the right, then go down its
 	// leftmost path. Empty leaves are skipped.
-	for (uint32 guard = 0; guard < 1000000; guard++) {
+	status_t status = _RememberLastKey();
+	if (status != B_OK)
+		return status;
+
+	for (uint32 empty = 0; empty <= kMaxEmptyLeaves; empty++) {
 		int32 depth = fLeafDepth - 1;
 		while (depth >= 0 && fPath[depth].index + 1 >= fPath[depth].count)
 			depth--;
@@ -606,7 +648,7 @@ BTreeIterator::_NextLeaf()
 			return B_ENTRY_NOT_FOUND;
 		}
 
-		status_t status = _ReadLevel(depth, fPath[depth].oid, fInner);
+		status = _ReadLevel(depth, fPath[depth].oid, fInner);
 		if (status != B_OK)
 			return status;
 		fPath[depth].index++;
@@ -618,10 +660,67 @@ BTreeIterator::_NextLeaf()
 		status = _DescendLeftmost(depth + 1, child, fInner.Level() - 1);
 		if (status != B_OK)
 			return status;
-		if (fPath[fLeafDepth].count > 0)
-			return B_OK;
+		if (fPath[fLeafDepth].count > 0) {
+			status = _CheckLeafOrder();
+			if (status != B_OK)
+				fAtEnd = true;
+			return status;
+		}
 	}
 	return B_BAD_DATA;
+}
+
+
+status_t
+BTreeIterator::_RememberLastKey()
+{
+	if (fLeaf.CountKeys() == 0) {
+		// Nothing to compare the next leaf with.
+		fLastKeyLength = 0;
+		return B_OK;
+	}
+
+	const uint8* key;
+	status_t status = fLeaf.KeyAt(fLeaf.CountKeys() - 1, &key,
+		&fLastKeyLength);
+	if (status != B_OK)
+		return status;
+	memcpy(fLastKey, key, fLastKeyLength);
+	return B_OK;
+}
+
+
+/*!	Checks that the new leaf continues where the last one ended. In a damaged
+	tree several links can lead to the same nodes; following them would
+	return the same entries over and over.
+*/
+status_t
+BTreeIterator::_CheckLeafOrder()
+{
+	const uint8* first;
+	const uint8* last;
+	uint16 firstLength;
+	uint16 lastLength;
+	status_t status = fLeaf.KeyAt(0, &first, &firstLength);
+	if (status == B_OK)
+		status = fLeaf.KeyAt(fLeaf.CountKeys() - 1, &last, &lastLength);
+	if (status != B_OK)
+		return status;
+
+	int result = fLastKeyLength == 0
+		? -1 : fOrder(fLastKey, fLastKeyLength, first, firstLength);
+	if (result == 0)
+		fEqualLeaves++;
+	else
+		fEqualLeaves = 0;
+
+	if (result > 0 || fEqualLeaves > kMaxEqualLeaves
+		|| fOrder(first, firstLength, last, lastLength) > 0) {
+		ERROR("B-tree %" B_PRIu64 ": leaves are not in order\n",
+			fTree->fRoot);
+		return B_BAD_DATA;
+	}
+	return B_OK;
 }
 
 

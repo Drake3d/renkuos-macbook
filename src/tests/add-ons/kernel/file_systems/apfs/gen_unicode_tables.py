@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Copyright 2026, RenkuOS contributors. Distributed under the MIT License.
 
 Writes the APFS driver's Unicode tables (UnicodeTables.h) from Python's
@@ -67,6 +68,7 @@ lines = [
     ' *',
     ' * Unicode data: Copyright (c) 1991-2024 Unicode, Inc., distributed',
     ' * under the Unicode License v3 (https://www.unicode.org/license.txt).',
+    ' * SPDX-License-Identifier: Unicode-3.0',
     ' */',
     '#ifndef APFS_UNICODE_TABLES_H',
     '#define APFS_UNICODE_TABLES_H',

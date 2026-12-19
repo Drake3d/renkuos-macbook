@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Copyright 2026, RenkuOS contributors. Distributed under the MIT License.
 
 Builds decmpfs-compressed files by hand on macOS, to check layouts against
@@ -6,6 +7,7 @@ is right. Used for the APFS driver's compressed-file support.
 
 usage: craft_decmpfs.py <type> <input> <output>
 types: 1 (raw in xattr), 3 (zlib in xattr), 30 (type 3 stored raw),
+       31 (type 3 without the zlib checksum), 9 (plain in xattr),
        7 (LZVN in xattr), 70 (type 7 stored raw), 80 (type 8 with a raw
        chunk), 11 (LZFSE in xattr), 12 (LZFSE in resource fork),
        4 (zlib in a classic resource fork: macOS refuses these hand-built
@@ -94,6 +96,12 @@ def main():
     elif kind == 30:
         # type 3 stored raw: 0xff, then the data uncompressed
         xattr = header(3, len(data)) + b'\xff' + data
+    elif kind == 31:
+        # type 3 without the Adler-32 checksum, as in most files from macOS
+        xattr = header(3, len(data)) + zlib.compress(data, 9)[:-4]
+    elif kind == 9:
+        # 0xcc, then the data uncompressed
+        xattr = header(9, len(data)) + b'\xcc' + data
     elif kind == 11:
         xattr = header(11, len(data)) + lzfse(data)
     elif kind == 12:

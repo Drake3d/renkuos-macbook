@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Reading macOS compressed files (decmpfs). See Decmpfs.h for the layouts
  * and how they were checked. LZVN and LZFSE come from Apple's BSD-licensed
@@ -15,7 +16,7 @@
 #include "Inode.h"
 #include "Volume.h"
 
-// Apple's decoder headers, kept unmodified: silence their warnings here.
+// Apple's decoder headers: silence their warnings here.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #pragma GCC diagnostic ignored "-Wcast-align"
@@ -29,9 +30,12 @@ extern "C" {
 static const uint32 kChunkSize = APFS_DECMPFS_CHUNK_SIZE;
 static const uint32 kNoChunk = 0xffffffff;
 
-// Data kept in the attribute is decoded whole; the attribute holds at most
-// XATTR_MAX_EMBEDDED_SIZE bytes, which do not expand without limit.
-static const off_t kMaxAttributeDataSize = 16 * 1024 * 1024;
+// Limits for data kept in the attribute, stored and decoded: it stays in
+// memory with the node. macOS uses the attribute for small files only.
+static const off_t kMaxAttributeDataSize = 1024 * 1024;
+
+// The chunk tables use 32-bit offsets, so no file has more chunks than this.
+static const uint64 kMaxChunkCount = 0xffffffff / sizeof(uint32);
 
 
 static void*
@@ -92,6 +96,7 @@ Decmpfs::_InAttribute() const
 	return fType == APFS_DECMPFS_RAW_ATTRIBUTE
 		|| fType == APFS_DECMPFS_ZLIB_ATTRIBUTE
 		|| fType == APFS_DECMPFS_LZVN_ATTRIBUTE
+		|| fType == APFS_DECMPFS_PLAIN_ATTRIBUTE
 		|| fType == APFS_DECMPFS_LZFSE_ATTRIBUTE;
 }
 
@@ -170,6 +175,8 @@ Decmpfs::Init()
 		return B_BAD_DATA;
 	if (_InAttribute() && fSize > kMaxAttributeDataSize)
 		return B_BAD_DATA;
+	if ((uint64)fSize / kChunkSize >= kMaxChunkCount)
+		return B_BAD_DATA;
 	return B_OK;
 }
 
@@ -223,7 +230,14 @@ Decmpfs::_LoadOffsets()
 		}
 	}
 
+	// Both tables have at least 4 bytes for each chunk: a count that does
+	// not fit in the fork is wrong, and must not decide how much to allocate.
 	uint32 count = _ChunkCount();
+	if (count >= (uint64)fFork->size / sizeof(uint32)) {
+		ERROR("inode %" B_PRIdINO ": compressed size does not match its "
+			"resource fork\n", fInode->ID());
+		return B_BAD_DATA;
+	}
 	fChunkOffsets = (uint32*)malloc(count * sizeof(uint32) + 1);
 	fChunkSizes = (uint32*)malloc(count * sizeof(uint32) + 1);
 	if (fChunkOffsets == NULL || fChunkSizes == NULL) {
@@ -259,7 +273,7 @@ Decmpfs::_LoadOffsets()
 status_t
 Decmpfs::_LoadOffsetTable(uint32 count)
 {
-	size_t tableSize = (count + 1) * sizeof(uint32);
+	size_t tableSize = ((size_t)count + 1) * sizeof(uint32);
 	uint32* table = (uint32*)malloc(tableSize);
 	if (table == NULL)
 		return B_NO_MEMORY;
@@ -317,7 +331,7 @@ Decmpfs::_LoadClassicFork(uint32 count)
 		|| resourceLength < 4 + (uint64)count * 8)
 		return B_BAD_DATA;
 
-	size_t tableSize = count * 2 * sizeof(uint32);
+	size_t tableSize = (size_t)count * 2 * sizeof(uint32);
 	uint32* table = (uint32*)malloc(tableSize + 1);
 	if (table == NULL)
 		return B_NO_MEMORY;
@@ -330,7 +344,7 @@ Decmpfs::_LoadClassicFork(uint32 count)
 	for (uint32 i = 0; status == B_OK && i < count; i++) {
 		uint32 offset = B_LENDIAN_TO_HOST_INT32(table[i * 2]);
 		uint32 size = B_LENDIAN_TO_HOST_INT32(table[i * 2 + 1]);
-		if (offset < 4 + count * 8 || offset > resourceLength
+		if (offset < 4 + (uint64)count * 8 || offset > resourceLength
 			|| size > resourceLength - offset) {
 			status = B_BAD_DATA;
 			break;
@@ -411,7 +425,10 @@ Decmpfs::_DecodeZlib(const uint8* input, size_t inputLength, uint8* output,
 	size_t decoded = outputLength - stream.avail_out;
 	inflateEnd(&stream);
 
-	if ((result != Z_STREAM_END && result != Z_OK) || decoded != outputLength)
+	// Most zlib chunks macOS writes lack the checksum at the end. zlib then
+	// reports Z_BUF_ERROR, although all of the data is there.
+	if ((result != Z_STREAM_END && result != Z_OK && result != Z_BUF_ERROR)
+		|| decoded != outputLength)
 		return B_BAD_DATA;
 	return B_OK;
 }
@@ -426,6 +443,12 @@ Decmpfs::_Decode(const uint8* input, size_t inputLength, uint8* output,
 			if (inputLength < outputLength)
 				return B_BAD_DATA;
 			memcpy(output, input, outputLength);
+			return B_OK;
+		case APFS_DECMPFS_PLAIN_ATTRIBUTE:
+			if (inputLength < 1 || input[0] != 0xcc
+				|| inputLength - 1 < outputLength)
+				return B_BAD_DATA;
+			memcpy(output, input + 1, outputLength);
 			return B_OK;
 		case APFS_DECMPFS_ZLIB_ATTRIBUTE:
 		case APFS_DECMPFS_ZLIB_FORK:
@@ -529,7 +552,9 @@ Decmpfs::Read(off_t pos, uint8* buffer, size_t* _length)
 					index);
 				fReported = true;
 			}
-			return *_length > 0 ? B_OK : status;
+			// Not a short read: that means the end of the file.
+			*_length = 0;
+			return status;
 		}
 
 		size_t within = offset - chunkStart;

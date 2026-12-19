@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Object checksum. The Apple File System Reference ("obj_phys_t", o_cksum)
  * names the algorithm: Fletcher 64, over the object as 32-bit little-endian

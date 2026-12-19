@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Object maps.
  * Source: Apple File System Reference, revision 2020-06-22, chapter
@@ -101,6 +102,9 @@ ObjectMap::Lookup(apfs_oid_t oid, apfs_xid_t xid, apfs_omap_val* value)
 		&key, &keyLength, value, &valueLength);
 	if (status != B_OK)
 		return status;
+
+	if (keyLength != sizeof(key) || valueLength != sizeof(*value))
+		return B_BAD_DATA;
 
 	if (key.ObjectID() != oid
 		|| (value->Flags() & APFS_OMAP_VAL_DELETED) != 0)

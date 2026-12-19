@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Unicode normalization (NFD) and full case folding of file names, from
  * tables generated out of the Unicode Character Database (UnicodeTables.h).

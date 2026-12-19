@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Container superblock, checkpoint and ephemeral objects.
  * Source: Apple File System Reference, revision 2020-06-22, chapter
@@ -13,6 +14,14 @@
 
 #include "Checksum.h"
 #include "ObjectMap.h"
+
+
+// Limits for the checkpoint search, far above what macOS writes. The search
+// also runs when a disk is only being recognized, so a damaged container must
+// not make it long.
+static const uint32 kMaxDescriptorBlocks = 4096;
+static const uint32 kMaxCheckpointMapBlocks = 64;
+static const uint32 kMaxCheckpointAttempts = 4;
 
 
 Container::Container()
@@ -42,8 +51,12 @@ Container::Identify(int device, apfs_nx_superblock* superBlock)
 {
 	// Step 1: block zero holds a copy of the container superblock, possibly
 	// an old one. It is enough to recognize the container.
-	uint8 first[APFS_NX_MINIMUM_BLOCK_SIZE];
-	if (read_pos(device, 0, first, sizeof(first)) != (ssize_t)sizeof(first))
+	uint8* first = (uint8*)malloc(APFS_NX_MINIMUM_BLOCK_SIZE);
+	if (first == NULL)
+		return B_NO_MEMORY;
+	MemoryDeleter firstDeleter(first);
+	if (read_pos(device, 0, first, APFS_NX_MINIMUM_BLOCK_SIZE)
+			!= (ssize_t)APFS_NX_MINIMUM_BLOCK_SIZE)
 		return B_IO_ERROR;
 
 	const apfs_nx_superblock* candidate = (const apfs_nx_superblock*)first;
@@ -84,24 +97,19 @@ Container::Open(int device, off_t deviceSize, bool useBlockCache)
 	fDevice = device;
 	fDeviceSize = deviceSize;
 	fBlockSize = blockZero.BlockSize();
-	fBlockCount = blockZero.BlockCount();
+	_SetBlockCount(blockZero.BlockCount());
 
-	if (deviceSize > 0 && blockZero.BlockCount() * fBlockSize
-			> (uint64)deviceSize) {
-		INFORM("container (%" B_PRIu64 " blocks) is larger than the device "
-			"(%" B_PRIdOFF " bytes)\n", blockZero.BlockCount(), deviceSize);
-	}
+	// Without the block cache: it needs the size the checkpoint gives.
+	status = _FindCheckpoint(blockZero);
+	if (status != B_OK)
+		return status;
 
 	if (useBlockCache) {
-		fBlockCache = block_cache_create(device, blockZero.BlockCount(),
-			fBlockSize, true);
+		fBlockCache = block_cache_create(device, fBlockCount, fBlockSize,
+			true);
 		if (fBlockCache == NULL)
 			return B_NO_MEMORY;
 	}
-
-	status = _FindCheckpoint(device, blockZero);
-	if (status != B_OK)
-		return status;
 
 	uint64 incompatible = fSuperBlock.IncompatibleFeatures();
 	if ((incompatible & APFS_NX_INCOMPAT_VERSION2) == 0) {
@@ -111,6 +119,11 @@ Container::Open(int device, off_t deviceSize, bool useBlockCache)
 	}
 	if ((incompatible & APFS_NX_INCOMPAT_FUSION) != 0) {
 		ERROR("Fusion containers are not supported\n");
+		return B_NOT_SUPPORTED;
+	}
+	if ((incompatible & ~APFS_NX_INCOMPAT_VERSION2) != 0) {
+		ERROR("container has unknown incompatible features (%#" B_PRIx64
+			")\n", incompatible);
 		return B_NOT_SUPPORTED;
 	}
 
@@ -270,7 +283,11 @@ Container::GetVolumeInfo(uint32 index, apfs_volume_info* info)
 	apfs_omap_val value;
 	info->address = fObjectMap->Lookup(info->oid, TransactionID(), &value)
 		== B_OK ? value.Address() : 0;
-	strlcpy(info->name, (const char*)volume->volname, sizeof(info->name));
+	// The name may fill its field without a null at the end.
+	static_assert(sizeof(info->name) == sizeof(volume->volname),
+		"volume name sizes differ");
+	memcpy(info->name, volume->volname, sizeof(info->name) - 1);
+	info->name[sizeof(info->name) - 1] = '\0';
 	info->role = volume->Role();
 	info->incompatible_features = volume->IncompatibleFeatures();
 	info->flags = volume->Flags();
@@ -324,9 +341,26 @@ Container::_ReadFreeBlocks()
 }
 
 
+/*!	Sets the number of blocks that may be read: what the container says, but
+	never more than the device has.
+*/
+void
+Container::_SetBlockCount(uint64 count)
+{
+	uint64 limit = (fDeviceSize > 0 ? fDeviceSize : INT64_MAX) / fBlockSize;
+	if (count > limit) {
+		INFORM("container (%" B_PRIu64 " blocks) is larger than the device "
+			"(%" B_PRIu64 " blocks)\n", count, limit);
+		count = limit;
+	}
+	fBlockCount = count;
+}
+
+
+//!	Checks a superblock found in the checkpoint area blockZero describes.
 bool
-Container::_IsValidSuperBlock(const apfs_nx_superblock* superBlock,
-	bool checkpoint) const
+Container::_IsValidCheckpoint(const apfs_nx_superblock* superBlock,
+	const apfs_nx_superblock& blockZero) const
 {
 	if (superBlock->Magic() != APFS_NX_MAGIC
 		|| superBlock->o.Type() != APFS_OBJECT_TYPE_NX_SUPERBLOCK
@@ -334,23 +368,23 @@ Container::_IsValidSuperBlock(const apfs_nx_superblock* superBlock,
 		|| !apfs_object_checksum_valid(superBlock, fBlockSize))
 		return false;
 
-	if (!checkpoint)
-		return true;
-
-	uint32 descBlocks = superBlock->DescriptorBlocks();
-	return descBlocks != 0
+	uint32 descBlocks = blockZero.DescriptorBlocks();
+	return superBlock->DescriptorContiguous()
+		&& superBlock->DescriptorBlocks() == descBlocks
+		&& superBlock->DescriptorBase() == blockZero.DescriptorBase()
 		&& superBlock->DescriptorIndex() < descBlocks
 		&& superBlock->DescriptorLength() >= 1
+		&& superBlock->DescriptorLength() <= kMaxCheckpointMapBlocks + 1
 		&& superBlock->DescriptorLength() <= descBlocks
 		&& superBlock->MaxFileSystems() <= APFS_NX_MAX_FILE_SYSTEMS;
 }
 
 
 status_t
-Container::_FindCheckpoint(int device, const apfs_nx_superblock& blockZero)
+Container::_FindCheckpoint(const apfs_nx_superblock& blockZero)
 {
 	// Steps 2-4: scan the checkpoint descriptor area for the valid
-	// superblock with the largest transaction id.
+	// superblocks with the largest transaction ids.
 	if (!blockZero.DescriptorContiguous()) {
 		ERROR("non-contiguous checkpoint descriptor areas are not "
 			"supported yet\n");
@@ -359,8 +393,9 @@ Container::_FindCheckpoint(int device, const apfs_nx_superblock& blockZero)
 
 	uint32 descBlocks = blockZero.DescriptorBlocks();
 	apfs_paddr_t descBase = blockZero.DescriptorBase();
-	if (descBlocks == 0 || descBase <= 0
-		|| (uint64)descBase + descBlocks > blockZero.BlockCount()) {
+	if (descBlocks == 0 || descBlocks > kMaxDescriptorBlocks || descBase <= 0
+		|| (uint64)descBase >= fBlockCount
+		|| descBlocks > fBlockCount - (uint64)descBase) {
 		ERROR("bad checkpoint descriptor area (%" B_PRId64 ", %" B_PRIu32
 			" blocks)\n", descBase, descBlocks);
 		return B_BAD_DATA;
@@ -371,45 +406,55 @@ Container::_FindCheckpoint(int device, const apfs_nx_superblock& blockZero)
 		return B_NO_MEMORY;
 	MemoryDeleter blockDeleter(block);
 
-	// Try candidates newest first; a checkpoint whose mapping blocks are
-	// damaged is skipped in favor of an older one (step 5).
-	apfs_xid_t tried = 0;
-	for (uint32 attempt = 0; attempt < descBlocks; attempt++) {
-		apfs_xid_t bestXid = 0;
-		apfs_paddr_t bestBlock = -1;
+	// Remember the newest ones, newest first. A checkpoint whose mapping
+	// blocks are damaged is skipped in favor of an older one (step 5).
+	struct {
+		apfs_xid_t		xid;
+		apfs_paddr_t	block;
+	} candidates[kMaxCheckpointAttempts];
+	uint32 count = 0;
 
-		for (uint32 i = 0; i < descBlocks; i++) {
-			if (ReadBlock(descBase + i, block) != B_OK)
-				continue;
+	for (uint32 i = 0; i < descBlocks; i++) {
+		if (ReadBlock(descBase + i, block) != B_OK)
+			continue;
 
-			const apfs_nx_superblock* candidate
-				= (const apfs_nx_superblock*)block;
-			if (!_IsValidSuperBlock(candidate, true))
-				continue;
+		const apfs_nx_superblock* superBlock
+			= (const apfs_nx_superblock*)block;
+		if (!_IsValidCheckpoint(superBlock, blockZero))
+			continue;
 
-			apfs_xid_t xid = candidate->o.TransactionID();
-			if ((tried == 0 || xid < tried) && xid > bestXid) {
-				bestXid = xid;
-				bestBlock = descBase + i;
-			}
-		}
+		apfs_xid_t xid = superBlock->o.TransactionID();
+		uint32 position = 0;
+		while (position < count && candidates[position].xid > xid)
+			position++;
+		if (position == kMaxCheckpointAttempts
+			|| (position < count && candidates[position].xid == xid))
+			continue;
 
-		if (bestBlock < 0)
-			break;
+		if (count < kMaxCheckpointAttempts)
+			count++;
+		for (uint32 j = count - 1; j > position; j--)
+			candidates[j] = candidates[j - 1];
+		candidates[position].xid = xid;
+		candidates[position].block = descBase + i;
+	}
 
-		ReadBlock(bestBlock, block);
-		const apfs_nx_superblock* best = (const apfs_nx_superblock*)block;
-		if (_LoadCheckpointMaps(*best) == B_OK) {
-			memcpy(&fSuperBlock, best, sizeof(fSuperBlock));
-			fBlockCount = fSuperBlock.BlockCount();
+	for (uint32 i = 0; i < count; i++) {
+		// The block is read again, so it has to be checked again.
+		const apfs_nx_superblock* superBlock
+			= (const apfs_nx_superblock*)block;
+		if (ReadBlock(candidates[i].block, block) == B_OK
+			&& _IsValidCheckpoint(superBlock, blockZero)
+			&& _LoadCheckpointMaps(*superBlock) == B_OK) {
+			memcpy(&fSuperBlock, superBlock, sizeof(fSuperBlock));
+			_SetBlockCount(fSuperBlock.BlockCount());
 			TRACE("checkpoint: superblock in block %" B_PRId64 ", xid %"
-				B_PRIu64 "\n", bestBlock, bestXid);
+				B_PRIu64 "\n", candidates[i].block, candidates[i].xid);
 			return B_OK;
 		}
 
 		INFORM("checkpoint xid %" B_PRIu64 " is damaged, trying an older "
-			"one\n", bestXid);
-		tried = bestXid;
+			"one\n", candidates[i].xid);
 	}
 
 	ERROR("no valid checkpoint found\n");
@@ -422,6 +467,7 @@ Container::_LoadCheckpointMaps(const apfs_nx_superblock& superBlock)
 {
 	// The checkpoint is nx_xp_desc_len blocks starting at nx_xp_desc_index
 	// of the descriptor ring: mapping blocks, then the superblock last.
+	// _IsValidCheckpoint() has limited all of these.
 	uint32 descBlocks = superBlock.DescriptorBlocks();
 	apfs_paddr_t descBase = superBlock.DescriptorBase();
 	uint32 first = superBlock.DescriptorIndex();
@@ -436,7 +482,7 @@ Container::_LoadCheckpointMaps(const apfs_nx_superblock& superBlock)
 	size_t perBlock = (fBlockSize - sizeof(apfs_checkpoint_map_phys))
 		/ sizeof(apfs_checkpoint_mapping);
 	apfs_checkpoint_mapping* mappings = (apfs_checkpoint_mapping*)malloc(
-		(mapBlocks > 0 ? mapBlocks : 1) * perBlock
+		(size_t)(mapBlocks > 0 ? mapBlocks : 1) * perBlock
 			* sizeof(apfs_checkpoint_mapping));
 	if (mappings == NULL)
 		return B_NO_MEMORY;
@@ -445,7 +491,7 @@ Container::_LoadCheckpointMaps(const apfs_nx_superblock& superBlock)
 	uint32 count = 0;
 	bool sawLast = mapBlocks == 0;
 	for (uint32 i = 0; i < mapBlocks; i++) {
-		apfs_paddr_t address = descBase + (first + i) % descBlocks;
+		apfs_paddr_t address = descBase + ((uint64)first + i) % descBlocks;
 		status_t status = ReadObject(address, block,
 			APFS_OBJECT_TYPE_CHECKPOINT_MAP);
 		if (status != B_OK)

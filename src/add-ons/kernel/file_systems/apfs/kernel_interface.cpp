@@ -1,17 +1,13 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * File system module hooks for APFS (read-only).
  *
- * Milestone 1: recognizes APFS containers, mounts one volume after reading
- * the container checkpoint, object maps and the volume's file-system tree
- * root, and lists every volume in the syslog.
- * Milestone 2: directories, stat, symlinks and reading uncompressed files.
- * Milestone 3: files go through the file cache and file map (read_pages,
- * io, get_file_map), so they can be memory-mapped and executed.
- * Milestone 4: compressed files (decmpfs) go through the file cache too;
- * read_pages and io decompress their pages.
+ * Files go through the file cache, so they can be memory-mapped and
+ * executed. The pages of compressed files (decmpfs) are decompressed by the
+ * read_pages and io hooks; all others are read through the file map.
  */
 
 
@@ -34,9 +30,44 @@ struct identify_cookie {
 };
 
 
+// The VFS does not keep threads that share a file descriptor from using its
+// cookie at the same time.
 struct dir_cookie {
+	dir_cookie()
+		:
+		position(0),
+		iterator(NULL)
+	{
+		mutex_init(&lock, "apfs dir cookie");
+	}
+
+	~dir_cookie()
+	{
+		delete iterator;
+		mutex_destroy(&lock);
+	}
+
+	mutex				lock;
 	uint32				position;	// 0: ".", 1: "..", 2: entries
 	DirectoryIterator*	iterator;
+};
+
+
+struct attr_dir_cookie {
+	attr_dir_cookie(Inode* inode)
+		:
+		iterator(inode)
+	{
+		mutex_init(&lock, "apfs attr dir cookie");
+	}
+
+	~attr_dir_cookie()
+	{
+		mutex_destroy(&lock);
+	}
+
+	mutex				lock;
+	AttributeIterator	iterator;
 };
 
 
@@ -46,26 +77,36 @@ struct dir_cookie {
 static float
 apfs_identify_partition(int fd, partition_data* partition, void** _cookie)
 {
-	apfs_nx_superblock superBlock;
-	if (Container::Identify(fd, &superBlock) != B_OK)
+	// On the heap: kernel stacks are small.
+	apfs_nx_superblock* superBlock
+		= (apfs_nx_superblock*)malloc(sizeof(apfs_nx_superblock));
+	if (superBlock == NULL)
 		return -1;
+	MemoryDeleter superBlockDeleter(superBlock);
+	if (Container::Identify(fd, superBlock) != B_OK)
+		return -1;
+
+	Container* container = new(std::nothrow) Container();
+	if (container == NULL)
+		return -1;
+	ObjectDeleter<Container> containerDeleter(container);
 
 	identify_cookie* cookie = new(std::nothrow) identify_cookie;
 	if (cookie == NULL)
 		return -1;
-	cookie->block_count = superBlock.BlockCount();
-	cookie->block_size = superBlock.BlockSize();
+	cookie->block_count = superBlock->BlockCount();
+	cookie->block_size = superBlock->BlockSize();
 	strlcpy(cookie->name, "APFS container", sizeof(cookie->name));
 
 	// Name the partition after its first volume, if the container can be
 	// read; recognizing it does not depend on that.
-	Container container;
-	status_t status = container.Open(fd, partition->size, false);
+	status_t status = container->Open(fd, partition->size, false);
 	if (status == B_OK) {
-		uint32 count = container.CountVolumes();
+		cookie->block_count = container->BlockCount();
+		uint32 count = container->CountVolumes();
 		for (uint32 i = 0; i < count; i++) {
 			apfs_volume_info info;
-			if (container.GetVolumeInfo(i, &info) == B_OK) {
+			if (container->GetVolumeInfo(i, &info) == B_OK) {
 				strlcpy(cookie->name, info.name, sizeof(cookie->name));
 				break;
 			}
@@ -91,7 +132,11 @@ apfs_scan_partition(int fd, partition_data* partition, void* _cookie)
 
 	partition->status = B_PARTITION_VALID;
 	partition->flags |= B_PARTITION_FILE_SYSTEM | B_PARTITION_READ_ONLY;
-	partition->content_size = cookie->block_count * cookie->block_size;
+	partition->content_size = partition->size;
+	if (cookie->block_count < (uint64)partition->size / cookie->block_size) {
+		partition->content_size
+			= cookie->block_count * cookie->block_size;
+	}
 	partition->block_size = cookie->block_size;
 	partition->content_name = strdup(cookie->name);
 	if (partition->content_name == NULL)
@@ -236,7 +281,7 @@ apfs_get_file_map(fs_volume* _volume, fs_vnode* _node, off_t offset,
 		}
 
 		offset += length;
-		size = (off_t)size > length ? size - length : 0;
+		size = size > (uint64)length ? size - length : 0;
 	}
 
 	*_count = index;
@@ -281,8 +326,8 @@ read_compressed_pages(Inode* inode, off_t pos, const iovec* vecs,
 		status_t status = inode->ReadCompressed(pos + done,
 			(uint8*)vecs[i].iov_base, &read);
 		if (status != B_OK) {
-			*_numBytes = done;
-			return done > 0 ? B_OK : status;
+			*_numBytes = 0;
+			return status;
 		}
 		// Past the end of the file, pages are filled with zeros.
 		if (read < length)
@@ -481,7 +526,7 @@ apfs_lookup(fs_volume* _volume, fs_vnode* _directory, const char* name,
 		// On the heap: kernel stacks are small and the iterator holds a
 		// name buffer.
 		DirectoryIterator* iterator
-			= new(std::nothrow) DirectoryIterator(directory);
+			= new(std::nothrow) DirectoryIterator(directory, false);
 		if (iterator == NULL)
 			return B_NO_MEMORY;
 		ObjectDeleter<DirectoryIterator> iteratorDeleter(iterator);
@@ -692,17 +737,17 @@ static status_t
 apfs_open_attr_dir(fs_volume* _volume, fs_vnode* _node, void** _cookie)
 {
 	Inode* inode = (Inode*)_node->private_node;
-	AttributeIterator* iterator = new(std::nothrow) AttributeIterator(inode);
-	if (iterator == NULL)
+	attr_dir_cookie* cookie = new(std::nothrow) attr_dir_cookie(inode);
+	if (cookie == NULL)
 		return B_NO_MEMORY;
 
-	status_t status = iterator->InitCheck();
+	status_t status = cookie->iterator.InitCheck();
 	if (status != B_OK) {
-		delete iterator;
+		delete cookie;
 		return status;
 	}
 
-	*_cookie = iterator;
+	*_cookie = cookie;
 	return B_OK;
 }
 
@@ -718,7 +763,7 @@ static status_t
 apfs_free_attr_dir_cookie(fs_volume* _volume, fs_vnode* _node,
 	void* _cookie)
 {
-	delete (AttributeIterator*)_cookie;
+	delete (attr_dir_cookie*)_cookie;
 	return B_OK;
 }
 
@@ -729,7 +774,7 @@ apfs_read_attr_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie,
 {
 	Volume* volume = (Volume*)_volume->private_volume;
 	Inode* inode = (Inode*)_node->private_node;
-	AttributeIterator* iterator = (AttributeIterator*)_cookie;
+	attr_dir_cookie* cookie = (attr_dir_cookie*)_cookie;
 
 	*_num = 0;
 	if (bufferSize <= offsetof(struct dirent, d_name))
@@ -739,7 +784,9 @@ apfs_read_attr_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie,
 	if (length > B_ATTR_NAME_LENGTH)
 		length = B_ATTR_NAME_LENGTH;
 
-	status_t status = iterator->GetNext(buffer->d_name, &length);
+	MutexLocker locker(cookie->lock);
+	status_t status = cookie->iterator.GetNext(buffer->d_name, &length);
+	locker.Unlock();
 	if (status == B_ENTRY_NOT_FOUND)
 		return B_OK;
 	if (status != B_OK)
@@ -756,7 +803,9 @@ apfs_read_attr_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie,
 static status_t
 apfs_rewind_attr_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie)
 {
-	return ((AttributeIterator*)_cookie)->Rewind();
+	attr_dir_cookie* cookie = (attr_dir_cookie*)_cookie;
+	MutexLocker locker(cookie->lock);
+	return cookie->iterator.Rewind();
 }
 
 
@@ -888,14 +937,12 @@ apfs_open_dir(fs_volume* _volume, fs_vnode* _node, void** _cookie)
 	if (cookie == NULL)
 		return B_NO_MEMORY;
 
-	cookie->position = 0;
 	cookie->iterator = new(std::nothrow) DirectoryIterator(inode);
 	if (cookie->iterator == NULL)
 		status = B_NO_MEMORY;
 	else
 		status = cookie->iterator->InitCheck();
 	if (status != B_OK) {
-		delete cookie->iterator;
 		delete cookie;
 		return status;
 	}
@@ -915,9 +962,7 @@ apfs_close_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie)
 static status_t
 apfs_free_dir_cookie(fs_volume* _volume, fs_vnode* _node, void* _cookie)
 {
-	dir_cookie* cookie = (dir_cookie*)_cookie;
-	delete cookie->iterator;
-	delete cookie;
+	delete (dir_cookie*)_cookie;
 	return B_OK;
 }
 
@@ -929,6 +974,8 @@ apfs_read_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie,
 	Volume* volume = (Volume*)_volume->private_volume;
 	Inode* inode = (Inode*)_node->private_node;
 	dir_cookie* cookie = (dir_cookie*)_cookie;
+
+	MutexLocker locker(cookie->lock);
 
 	uint32 maxCount = *_num;
 	uint32 count = 0;
@@ -990,6 +1037,7 @@ static status_t
 apfs_rewind_dir(fs_volume* _volume, fs_vnode* _node, void* _cookie)
 {
 	dir_cookie* cookie = (dir_cookie*)_cookie;
+	MutexLocker locker(cookie->lock);
 	cookie->position = 0;
 	return cookie->iterator->Rewind();
 }

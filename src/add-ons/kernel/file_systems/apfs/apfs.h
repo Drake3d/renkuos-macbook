@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * On-disk structures of the Apple File System (APFS), read-only subset.
  *
@@ -471,6 +472,11 @@ struct apfs_btree_info {
 #define APFS_INCOMPAT_NORMALIZATION_INSENSITIVE	0x00000008ULL
 #define APFS_INCOMPAT_INCOMPLETE_RESTORE		0x00000010ULL
 #define APFS_INCOMPAT_SEALED_VOLUME				0x00000020ULL
+// What this driver can read. "Dataless" snapshots and a finished change of
+// encryption do not change how an unencrypted volume is read.
+#define APFS_INCOMPAT_SUPPORTED \
+	(APFS_INCOMPAT_CASE_INSENSITIVE | APFS_INCOMPAT_DATALESS_SNAPS \
+		| APFS_INCOMPAT_ENC_ROLLED | APFS_INCOMPAT_NORMALIZATION_INSENSITIVE)
 
 // "wrapped_meta_crypto_state_t" (20 bytes, packed)
 struct apfs_wrapped_meta_crypto_state {
@@ -616,8 +622,9 @@ struct apfs_j_key {
 
 // BSD flag of a file whose data is compressed (decmpfs). Not in the APFS
 // reference; it is the public UF_COMPRESSED value of the macOS
-// <sys/stat.h>. Reading such files comes with milestone 4.
+// <sys/stat.h>, like SF_DATALESS: the contents are not on this disk.
 #define APFS_BSD_UF_COMPRESSED			0x00000020
+#define APFS_BSD_SF_DATALESS			0x40000000
 
 // "File Modes" (same values as POSIX)
 #define APFS_S_IFMT						0170000

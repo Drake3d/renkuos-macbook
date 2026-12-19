@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  *
  * Test helper for craft_decmpfs.py (build host only): writes the raw LZVN
  * stream of stdin to stdout, using Apple's encoder from

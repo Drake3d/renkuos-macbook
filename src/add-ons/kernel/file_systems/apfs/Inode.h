@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  */
 #ifndef APFS_INODE_H
 #define APFS_INODE_H
@@ -66,6 +67,11 @@ public:
 									{ return (fBSDFlags
 										& APFS_BSD_UF_COMPRESSED) != 0; }
 
+			// macOS moved the contents of the file to iCloud.
+			bool				IsDataless() const
+									{ return IsFile() && (fBSDFlags
+										& APFS_BSD_SF_DATALESS) != 0; }
+
 			off_t				Size() const { return fSize; }
 			off_t				AllocatedSize() const
 									{ return fAllocatedSize; }
@@ -125,6 +131,9 @@ private:
 									struct timespec& time);
 			void				_ParseExtendedFields(const uint8* data,
 									size_t length);
+			status_t			_FindExtentRecord(uint64 streamID,
+									off_t pos, uint64* _start,
+									uint64* _length, uint64* _block);
 			status_t			_ReadStream(uint64 streamID, off_t size,
 									off_t pos, void* buffer, size_t* _length);
 
@@ -154,7 +163,8 @@ private:
 // The entries of one directory, in on-disk order.
 class DirectoryIterator {
 public:
-								DirectoryIterator(Inode* directory);
+								DirectoryIterator(Inode* directory,
+									bool rewind = true);
 								~DirectoryIterator();
 
 			status_t			InitCheck() const { return fStatus; }

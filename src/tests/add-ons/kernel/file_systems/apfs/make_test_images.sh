@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copyright 2026, RenkuOS contributors.
 # Distributed under the terms of the MIT License.
+# SPDX-License-Identifier: MIT
 #
 # Makes APFS test images on macOS for apfs_shell. The images are raw
 # containers (no partition map) and stay out of the repository.
@@ -19,7 +20,7 @@
 #             the image also a hard link (data-link.txt) and a compressed
 #             file (compressed.txt, ditto --hfsCompression).
 #             Check: copy /myfs out with apfs_shell's "cp -r" and diff it
-#             against stress-src/ (compressed.txt cannot be read yet).
+#             against stress-src/ (compressed.txt is in the image only).
 # attrs.dmg   64 MB, volume "Attrs": tagged.txt with an embedded attribute
 #             (user.small, 11 bytes) and a stream-backed one (user.big,
 #             10000 bytes, over XATTR_MAX_EMBEDDED_SIZE), a symlink whose

@@ -1,6 +1,7 @@
 /*
  * Copyright 2026, RenkuOS contributors.
  * Distributed under the terms of the MIT License.
+ * SPDX-License-Identifier: MIT
  */
 #ifndef APFS_CONTAINER_H
 #define APFS_CONTAINER_H
@@ -72,14 +73,16 @@ public:
 									apfs_nx_superblock* superBlock);
 
 private:
-			status_t			_FindCheckpoint(int device,
+			void				_SetBlockCount(uint64 count);
+			status_t			_FindCheckpoint(
 									const apfs_nx_superblock& blockZero);
 			status_t			_LoadCheckpointMaps(
 									const apfs_nx_superblock& superBlock);
 			void				_ReadFreeBlocks();
-			bool				_IsValidSuperBlock(
+			bool				_IsValidCheckpoint(
 									const apfs_nx_superblock* superBlock,
-									bool checkpoint) const;
+									const apfs_nx_superblock& blockZero)
+									const;
 
 			int					fDevice;
 			off_t				fDeviceSize;
