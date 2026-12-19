@@ -56,7 +56,7 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       - offering more fixes to RenkuOS (allowed since 2026-12-02; the EFI
         SMP fix #885, fs_shell #930 and SPI part 1 #928 are merged; the
         SPI lock #1674 is open; the battery #939 is closed, waiting for another PR; next: SPI
-        part 2 once #1674 merges, then the FAT read-only fix; see "Other
+        part 2 (ready, see spi-pr2/) once #1674 merges, then the FAT read-only fix; see "Other
         people's PRs" in HANDOFF.md first; leave the x86-only CI commit
         796182f59a out)
 - [ ] New image from `macbook` at the end of the week if anything

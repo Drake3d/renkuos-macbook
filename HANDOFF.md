@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-18 (RenkuOS main merged again, SPI lock PR #1674). Read this first when continuing on another
+Last updated 2026-12-18 (SPI controller PR ready, Dell trackpad works). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -30,6 +30,8 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     RenkuOS's own version: the 2026-12-03 merge had left the page table
     switch in twice (harmless). On the M1 Mac a git stash still holds the
     user's edit that removed the extra copy; it is no longer needed.
+    Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
+    MacBook and the Dell and pushed.
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
@@ -218,11 +220,23 @@ separate build fix as its own commit after it.
          in SYSTEM_ADD_ONS_BUS_MANAGERS in images/definitions/minimum so
          CI compiles it).
       Then #1674, the bus lock (below).
-      2. pch_spi controller (`8c9b80d7af`, ~920 lines). Next, once #1674
-         merges. `busses/` is a high-risk path in REVIEW.md: 2 approvals,
-         real hardware (PCI 8086:9d2a), a stress run and a revert plan.
-         Its own mutex in acquire_bus()/release_bus() is redundant now
-         that the bus manager holds a lock; review that first.
+      2. pch_spi controller (~930 lines): READY, waiting for #1674 to
+         merge. One commit on top of the lock, branch `pch-spi` in
+         `/Volumes/Source/pr-work` on the M1 Mac (not pushed); the same
+         commit is spi-pr2/pch-spi.patch here (`git am` it on `main` once
+         #1674 is in). Reviewed with renkuos-code-reviewer: no blockers;
+         its findings and ours are fixed (timeouts under load, an overrun
+         of the _CID list, a check that the controller answers, no scan
+         below absent ACPI devices, _DSM fallback for Apple devices only).
+         Left alone: an active-high chip select is asserted from init
+         until the first message ends; nothing known needs it.
+         `busses/` is a high-risk path in REVIEW.md: 2 approvals, real
+         hardware, a stress run and a revert plan; all in
+         spi-pr2/pr-draft.md. Stress run (spi-pr2/stress-run.sh, run on
+         the MacBook from the USB drive): 3 x 5 minutes idle, CPU load,
+         CPU and disk load, 0 SPI errors. Still to fill in: where the LPSS
+         clock and chip select registers (0x200, 0x224) come from; not
+         found in the old sessions. The PCI IDs match pci.ids.
       3. apple_spi driver (`5bae97f079` with `1212c00b37` and the
          driver parts of later commits, ~2,450 lines).
       4. Backlight (`6cd5e7ad96`), media keys (`4831765610`,
@@ -236,7 +250,14 @@ separate build fix as its own commit after it.
   - #1674 spi: hold the bus lock around every transfer: open since
     2026-12-18 (branch `spi-bus-lock` on `fork`, from `9896f587d3`). It
     answers Kevin Adams' question on #928 about two peripherals on one
-    controller. Needs one approval. Not tested with two peripherals: the
+    controller. Needs one approval. Its CI failed once, on "boot
+    x86_gcc2h" (run 50431300989): a kernel panic in
+    VMTranslationMap::UnmapArea() ("page ... has mapping for area ...,
+    but has no translation map entry") while the "notify" team was being
+    deleted. SPI is not in that log, 24 other PR runs passed the check,
+    and no report of this panic was found, so it looks unrelated; someone
+    with write access must re-run the job. The other six checks passed.
+    Not tested with two peripherals: the
     MacBook has only one on that bus.
   - #930 fs_shell: declare the UTF conversions with fs_shell's size
     types (`53cb8233e6`): merged 2026-12-05.
@@ -442,7 +463,7 @@ folders and adding those lines.
 | Driver | Package | New code |
 |---|---|---|
 | APFS (read-only) | `apfs.hpkg` | `file_systems/apfs/` (with LZFSE), test shell and image scripts in `src/tests/` |
-| Apple SPI keyboard and trackpad | `apple_spi_input.hpkg` | `bus_managers/spi/`, `busses/spi/pch/`, `drivers/input/apple_spi/`, `input_server/filters/media_keys/`, `headers/private/spi/spi.h` |
+| Apple SPI keyboard and trackpad | `apple_spi_input.hpkg` | `drivers/input/apple_spi/` (the SPI bus manager, in RenkuOS, and `busses/spi/pch/`, since `c4117f02d6`, are in the system package), `input_server/filters/media_keys/` |
 | FaceTime HD camera | `facetimehd.hpkg` | `drivers/video/facetimehd/`, media add-on, Camera preferences, `facetimehd_capture` |
 | Apple SMC sensors (not built any more) | `apple_smc.hpkg` | `drivers/sensor/apple_smc/` |
 | Bluetooth on the LPSS UART | `broadcom_bluetooth.hpkg` | `drivers/bluetooth/bcm_uart/` (needs RenkuOS's bluetooth_server from `2b9cf5a15e` on, or the fix below) |
@@ -573,34 +594,13 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    trackpad-machine-model.patch on this branch.
    Issue: [#20](https://github.com/Drake3d/renkuos-macbook/issues/20) (closed).
 
-11. Dell Inspiron 5559 (second test machine, not the priority): its I2C
-   trackpad does not respond on RenkuOS, with our image and with stock
-   RenkuOS alike, so it is not caused by this work. The user says it
-   worked before the Dell moved from Haiku to RenkuOS. Found so far:
-   both Sunrise Point-LP I2C controllers (8086:9d60, 9d61) come up;
-   i2c_hid reads a "Win8 trackpad" descriptor and publishes
-   input/mouse/i2c/0 and input/tablet/i2c/0; no "input ready" lines,
-   so the GPIO input-ready change (5153bac807) is not active there. The
-   Dell's own logs (copied to the USB drive, folder dell/) show RenkuOS
-   hrev60072+1680 (main 2b9cf5a15e, Dec 1) and +1745 (a99b785bed,
-   Dec 3) boots with no I2C errors, and one older boot (revision lost
-   to log rotation) with 361 "failed to fetch HID report" errors. Not
-   known whether +1680 worked. Between +1680 and +1745 only pch_i2c
-   packaging (device tree front-end, ACPI module per front-end), the
-   touchpad-only input_server fix 8eb9a28e10 and ARM Goodix work went
-   in. Suspects otherwise: RenkuOS's rewritten hid_shared mouse code
-   (MouseReportDecoder; 0353b7be4a, 4be0b81209, 59f97cd02e). Open
-   RenkuOS PRs in the area may fix it: #804-#808 (atomozero; #808 adds
-   a Windows Precision Touchpad handler). First step when picking this
-   up: boot an older package state from the boot loader (hold Shift)
-   to find the last revision where the trackpad works. Held off by the
-   user on 2026-12-03 for a few RenkuOS revisions; the MacBook comes
-   first.
-   Since the merge of 2026-12-18 `macbook` has RenkuOS's Precision
-   Touchpad handler, built into i2c_hid, and pch_i2c fixes; DruSatori's
-   open #1570 improves it further. Try a new image on the Dell before
-   looking for the last working revision.
-   No issue yet.
+11. Dell Inspiron 5559 (second test machine): RESOLVED 2026-12-18. Its
+   I2C trackpad, silent on RenkuOS before, works with the image of
+   2026-12-18 (RenkuOS main `76688df9fd`). Probably RenkuOS's new
+   Precision Touchpad handler in i2c_hid, or its pch_i2c fixes; not
+   checked which. The same image boots there with the pch_spi driver. No
+   log was saved, so it is not known whether the Dell has an LPSS SPI
+   port enabled.
 
 Done since the merge check list: the input selector and display moves
 work on the merged tree, and the MacBook runs the packaged hda and fat
@@ -611,6 +611,8 @@ again (the test copies are gone with the 2026-11-26 image).
 - camera-facetimehd-design.md: camera hardware, sources, phase results.
 - sound-cs8409-design.md: CS8409 audio design and provenance.
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
+- spi-pr2/: the SPI controller PR, ready to open once #1674 merges: the
+  patch, the PR text and the stress test script.
 - todo-next-week.md: the to-do list for the week of 2026-11-30.
 - bluetooth-fixes-shelved.patch: the paused Bluetooth fixes (#16-#18).
 - apfs-snapshots-shelved.patch, trackpad-machine-model.patch: shelved
