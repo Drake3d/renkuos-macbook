@@ -1,6 +1,6 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-03 (battery fixes offered as #939). Read this first when continuing on another
+Last updated 2026-12-18 (RenkuOS main merged again, SPI lock PR #1674). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -8,7 +8,7 @@ computer. This branch (`notes`) holds only notes; all the code is on the
 
 - Code: github.com/Drake3d/renkuos-macbook.
   - `macbook` (work here, the default branch): everything, on RenkuOS
-    `main` `2b9cf5a15e` (merged 2026-12-02). It was called `apple-spi-input` on GitHub and
+    `main` `76688df9fd` (merged 2026-12-18). It was called `apple-spi-input` on GitHub and
     `wifi` locally; renamed `macbook` on 2026-11-26 (GitHub redirects the
     old name). The `apfs` and `wifi` branches were merged into it by pull
     requests #1, #2, #3 and #21, and are gone from GitHub. Contents, in
@@ -23,9 +23,13 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     keys under a name of their own". Tested on the MacBook (2026-12-02).
     On 2026-12-03 RenkuOS `main` `ba6f37a4c5` (146 commits, with the
     EFI SMP fix as RenkuOS merged it) was merged in again: tip
-    `5f37454366`, tested on the MacBook (works fine) and pushed. `macbook` keeps its own
-    comment above the SMP fix in `arch_start.cpp` (not RenkuOS's), and
-    the user has an uncommitted rewording of it in the working tree.
+    `5f37454366`, tested on the MacBook (works fine) and pushed. On
+    2026-12-18 RenkuOS `main` `76688df9fd` (1,539 commits) was merged:
+    tip `05ea08a5bc`, tested on the MacBook (works) and pushed. Just
+    below it is the SPI bus lock, `9896f587d3`. `arch_start.cpp` is now
+    RenkuOS's own version: the 2026-12-03 merge had left the page table
+    switch in twice (harmless). On the M1 Mac a git stash still holds the
+    user's edit that removed the extra copy; it is no longer needed.
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:
@@ -63,7 +67,7 @@ other machines), and adds the camera files only if it finds them:
 # build/jam/HaikuPackages and build/jam/OptionalPackages), add its name
 # here.
 local personalPackages =
-	AppleSMC		# Apple SMC sensors: temperatures and fan speeds
+	#AppleSMC		# off since 2026-12-18: RenkuOS has its own apple_smc
 	AppleSPIInput	# MacBook SPI keyboard and trackpad, media and volume keys
 	FaceTimeHD		# FaceTime HD camera: driver, media add-on, Camera prefs
 	APFS			# read-only Apple File System driver
@@ -170,8 +174,8 @@ tool aborts with "dyld: Library not loaded", find them with
 
 ### Updating from RenkuOS main
 
-Done on 2026-11-25 (711 commits), 2026-12-02 (365 commits) and
-2026-12-03 (146 commits) by merging
+Done on 2026-11-25 (711 commits), 2026-12-02 (365 commits),
+2026-12-03 (146 commits) and 2026-12-18 (1,539 commits) by merging
 (not rebasing, so pushed history stays):
 
 ```
@@ -188,6 +192,9 @@ Also watch for fixes RenkuOS has made too: git merges them without a
 conflict, but the result can hold them twice (on 2026-12-02 the Bluetooth
 server's two Command Complete cases came twice and did not compile).
 Compare each RenkuOS file we edit (table below) with `origin/main`.
+It happened again on 2026-12-03, in `arch_start.cpp`, and there it
+compiled, so nothing showed it. Look also for a new RenkuOS driver with
+the same name or for the same device as one of ours (`apple_smc`).
 Build, test the nightly on the MacBook, then commit the merge; keep a
 separate build fix as its own commit after it.
 
@@ -203,15 +210,19 @@ separate build fix as its own commit after it.
   first-time contributor's fork waits for a maintainer to approve its CI.
   PRs to RenkuOS/Source:
   - #885 EFI SMP fix: merged 2026-12-03.
-  - #928 spi: SPI bus manager, open (branch `spi-bus-manager` on
-    `fork`; worktree `/Volumes/Source/pr-work`). Part 1 of 4 of the SPI
+  - #928 spi: SPI bus manager: merged 2026-12-16. Part 1 of 4 of the SPI
     keyboard and trackpad, split because the whole is ~4,700 lines
     (RenkuOS asks for a plan above 1,000) and fork PRs cannot stack:
     open each part after the one before it merges.
-      1. SPI bus manager (`c6c22ec7d8`, ~800 lines, plus `spi@x86,x86_64`
+      1. SPI bus manager (merged; `c6c22ec7d8`, ~800 lines, plus `spi@x86,x86_64`
          in SYSTEM_ADD_ONS_BUS_MANAGERS in images/definitions/minimum so
          CI compiles it).
-      2. pch_spi controller (`8c9b80d7af`, ~920 lines).
+      Then #1674, the bus lock (below).
+      2. pch_spi controller (`8c9b80d7af`, ~920 lines). Next, once #1674
+         merges. `busses/` is a high-risk path in REVIEW.md: 2 approvals,
+         real hardware (PCI 8086:9d2a), a stress run and a revert plan.
+         Its own mutex in acquire_bus()/release_bus() is redundant now
+         that the bus manager holds a lock; review that first.
       3. apple_spi driver (`5bae97f079` with `1212c00b37` and the
          driver parts of later commits, ~2,450 lines).
       4. Backlight (`6cd5e7ad96`), media keys (`4831765610`,
@@ -222,24 +233,58 @@ separate build fix as its own commit after it.
     changes only four one-line Jamfile hooks in existing RenkuOS files.
     Not built for x86_gcc2h here (no GCC 2.95 on this Mac): PR CI is the
     first gcc2 check: it passed on 2026-12-03, x86_gcc2h included.
+  - #1674 spi: hold the bus lock around every transfer: open since
+    2026-12-18 (branch `spi-bus-lock` on `fork`, from `9896f587d3`). It
+    answers Kevin Adams' question on #928 about two peripherals on one
+    controller. Needs one approval. Not tested with two peripherals: the
+    MacBook has only one on that bus.
   - #930 fs_shell: declare the UTF conversions with fs_shell's size
-    types (`53cb8233e6`), open (branch `fs-shell-size-types` on `fork`).
+    types (`53cb8233e6`): merged 2026-12-05.
     Tested: on macOS fat_shell fails to build without it and fat_shell,
     bfs_shell and exfat_shell build with it.
   - #939 acpi, acpi_battery: bring back the battery on the
-    MacBookPro14,1 (`f476cf1aaa`, `0f38b2a7c3`), open (branch
-    `acpi-battery-apple` on `fork`). Tested with the `5f37454366` image
+    MacBookPro14,1 (`f476cf1aaa`, `0f38b2a7c3`): CLOSED by the user
+    2026-12-18, not merged (branch `acpi-battery-apple` on `fork`). Tested with the `5f37454366` image
     on the MacBook (battery back) and the Dell Inspiron 5559 (battery
-    shows as before; the Apple-only part stays off there).
-  - Order agreed for what follows: SPI part 2 once #928 merges, then
+    shows as before; the Apple-only part stays off there). Approved
+    twice, but it conflicts with `main` since RenkuOS rewrote the ACPI
+    enumeration (`cfb186da66`); the merge `05ea08a5bc` has the resolution.
+    The user is waiting for another PR and will add to it if needed
+    (probably #1439, see "Other people's PRs"); otherwise the battery is
+    redone on top of RenkuOS's changes, such as its apple_smc. Both
+    commits stay on `macbook`, where the battery works. Review points to
+    fix if it is offered again: ignoring _STA on every Apple machine could show a
+    phantom battery on a Mac mini or iMac (12akakor: judge by the design
+    capacity in _BIF/_BIX instead); is_battery() does not know
+    "MSHW0146", which acpi_battery also binds; a comment says presence
+    can change, but `absent` is never cleared (DruSatori).
+  - Order for what follows: SPI part 2 once #1674 merges; the FAT
+    read-only fix (the O_TRUNC check in `dosfs_open`, 11 lines, from
+    `c680fd5d2a`; RenkuOS has its own fix for the mkdir panic); SPI
     part 3 once part 2 merges and RenkuOS answers the user's question
     about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
     is no: split part 3 into 3a keyboard and driver core (~1,750) and 3b
-    trackpad (~700). Part 4 last.
+    trackpad (~700). REVIEW.md also lists "a new self-contained driver in
+    its own directory" as a class a maintainer can label
+    `oversize-approved`. Part 4 last, without the media_keys filter as it
+    is: RenkuOS handles those keys in Shortcuts and MediaPlayer now, and
+    the filter overrides the user's Shortcuts.
   - #929 trackpad speed default: closed by the user 2026-12-03, as it
     changes every touchpad's default and was tested only on the MacBook.
     It stays on `macbook` (`b0d6a9e353`); offer again only if needed,
     with testing on other touchpads.
+- Review before every PR (the user's rule since 2026-12-18), with Kevin
+  Adams' tools from github.com/KevinAdams05/ClaudeSkillsAndAgents:
+  - before opening: the `renkuos-code-reviewer` agent on the clean branch
+    (copy `RenkuOS/CodeReview/renkuos-code-reviewer.md` to
+    `~/.claude/agents/`);
+  - once the PR has a number: `/renkuos-pr-review <number>` (copy the
+    folder `RenkuOS/PullRequestReview` to
+    `~/.claude/skills/renkuos-pr-review`). It posts nothing.
+  They are installed on the M1 Mac only; each computer needs its own copy,
+  then a new Claude Code session.
+- Before preparing a PR, check RenkuOS's open PRs for the same files and
+  hardware (see "Other people's PRs").
 - Commit only after the user has tested on the MacBook.
 - `git commit -s`, with the trailers
   `Assisted-by: Claude Opus 5.5` and
@@ -253,6 +298,22 @@ separate build fix as its own commit after it.
 - Testing: the user boots the nightly ISO (or installs a new .hpkg into
   /boot/system/packages and reboots) and sends the syslog via the FAT
   USB drive ("NEW FAT VOL"). Read it with `grep -a` (binary bytes).
+
+## Other people's PRs (checked 2026-12-18, all 329 open ones)
+
+Most of the overlap is with ltouati, who works on the same Mac hardware.
+Nobody else has an SPI keyboard or trackpad PR.
+
+| Our work | Their PR | Plan |
+|---|---|---|
+| Camera | #1557: same driver name `facetimehd`, device 14e4:1570 and `/dev/video/facetimehd/0`, plus a media add-on; under review | Do not submit ours. Test theirs on the MacBook, then offer what ours adds (Camera preferences and others). |
+| SMC temperatures, fans | #1618, #1619, on RenkuOS's own `apple_smc` (`drivers/power/apple_smc`, keyboard backlight, merged) | Ours is dropped: same add-on name, same device APP0001. Its source stays in `drivers/sensor/apple_smc`, not built. |
+| Battery (#939) | #1439 and a part 2 (`acpi_sbs`): battery through the embedded controller | #939 is closed; wait for this one. Part 2 could replace ours or show the battery twice. |
+| Volume, brightness, track keys | #1437 (hid_shared, Apple fn keys), plus Shortcuts and MediaPlayer in `main` | Do not submit the media_keys filter as it is. #1437 does not act on the SPI keyboard, whose descriptor has no fn usage. |
+| Wi-Fi BCM4350 | #1358 is for the BCM4360 (14e4:43a0); #1518 edits `brcmfmac/driver.cpp` | Not a duplicate; a rebase if #1518 merges first. |
+| Brightness | #1438 edits `intel_extreme/mode.cpp` | Conflicts with ours; rebase. |
+| FAT | #977, #1615 edit the same file | Both merge cleanly with ours. |
+| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Another route to the same goal, no common files. |
 
 ## Done (all on `macbook`, tested unless noted)
 
@@ -328,7 +389,10 @@ separate build fix as its own commit after it.
   leaving, dropped links and moving to another access point all
   reconnect; 5 GHz at 400 Mbit/s; real link rate and signal in ifconfig.
   Package `broadcom_wifi.hpkg` (optional image package BroadcomWifi).
-- Apple SMC sensors (`1df69d3307`): new driver
+- Apple SMC sensors (`1df69d3307`): no longer built since the merge of
+  2026-12-18, so there are no temperatures or fan speeds until RenkuOS's
+  #1619 merges. Do not install an old `apple_smc.hpkg` on newer images:
+  RenkuOS's driver has the same name. What it was: new driver
   `drivers/sensor/apple_smc/` for the ACPI device APP0001 (ports
   0x300/0x304 from _CRS). Read only; `cat /dev/sensor/apple_smc/0` lists
   each fan (current/min/max rpm) and every sp78 temperature key, common
@@ -380,7 +444,7 @@ folders and adding those lines.
 | APFS (read-only) | `apfs.hpkg` | `file_systems/apfs/` (with LZFSE), test shell and image scripts in `src/tests/` |
 | Apple SPI keyboard and trackpad | `apple_spi_input.hpkg` | `bus_managers/spi/`, `busses/spi/pch/`, `drivers/input/apple_spi/`, `input_server/filters/media_keys/`, `headers/private/spi/spi.h` |
 | FaceTime HD camera | `facetimehd.hpkg` | `drivers/video/facetimehd/`, media add-on, Camera preferences, `facetimehd_capture` |
-| Apple SMC sensors | `apple_smc.hpkg` | `drivers/sensor/apple_smc/` |
+| Apple SMC sensors (not built any more) | `apple_smc.hpkg` | `drivers/sensor/apple_smc/` |
 | Bluetooth on the LPSS UART | `broadcom_bluetooth.hpkg` | `drivers/bluetooth/bcm_uart/` (needs RenkuOS's bluetooth_server from `2b9cf5a15e` on, or the fix below) |
 
 These changed existing RenkuOS code, so they must be merged into each
@@ -532,6 +596,10 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    to find the last revision where the trackpad works. Held off by the
    user on 2026-12-03 for a few RenkuOS revisions; the MacBook comes
    first.
+   Since the merge of 2026-12-18 `macbook` has RenkuOS's Precision
+   Touchpad handler, built into i2c_hid, and pch_i2c fixes; DruSatori's
+   open #1570 improves it further. Try a new image on the Dell before
+   looking for the last working revision.
    No issue yet.
 
 Done since the merge check list: the input selector and display moves
@@ -554,6 +622,10 @@ again (the test copies are gone with the 2026-11-26 image).
   where real volumes differ from Apple's reference.
 
 ## The USB drive ("NEW FAT VOL")
+
+Its `macbook-drivers/` still has the old `apple_smc.hpkg`, which
+install.sh installs: remove it before using install.sh on an image from
+2026-12-18 or later.
 
 Erased by mistake on 2026-12-02 and formatted again as FAT32 (MBR), named
 NEW FAT VOL: Haiku reads exFAT but cannot write it, and the MacBook saves
