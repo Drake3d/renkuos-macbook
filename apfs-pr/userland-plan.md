@@ -45,9 +45,18 @@ Known limit: a file's group permissions do not count for supplementary groups.
 
 Race test (30 readers, server killed shortly before or after "unmount -f"):
 the version before the review hangs in round 1, the fixed one passes 16 rounds.
-The complete VM test on the fixed code was still running on 2026-12-19 at
-00:33: shared folders and two of three rounds of parallel readers passed;
-remounts, damaged disks and the comparison with macOS were still to come.
+The complete VM test passed on the fixed code (2026-12-19): 9,039 files match
+macOS, three rounds of 12 parallel readers identical, remounts and eight
+damaged disks without a panic or hang.
+
+## MacBook test, prepared 2026-12-19
+
+In `apfs-userland-test/` on the FAT drive NEWFATVO (source on the M1 Mac:
+/Volumes/Source/working/apfs-userland-test). The APFS drive is a new 5 TB USB
+disk, "test drive", unencrypted, with a full Time Machine backup of the M1 Mac.
+Steps in its README.txt: make the file sample on the Mac once the backup is
+done (mac/make-sample.py, leaves out Users), 1-install.sh, restart, 2-test.sh.
+Rehearsed in a VM with the MacBook's image: all steps work.
 
 Cost: reading 9,039 files took 67-73 s, 11 s with the kernel driver (in QEMU).
 

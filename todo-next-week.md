@@ -66,12 +66,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 
 See apfs-pr/userland-plan.md.
 
-- [ ] Finish the complete VM test on the fixed code, compare with macOS.
+- [x] Finish the complete VM test on the fixed code, compare with macOS.
 - [ ] Ask the maintainers whether our APFS driver is wanted next to apfs-fuse
       (talking points in apfs-pr/). No PR before that and before #1556 is
       decided.
-- [ ] Get a new USB drive with APFS and test the userland driver on the
-      MacBook.
+- [ ] Test the userland driver on the MacBook with the new 5 TB drive (files
+      ready on NEWFATVO, see apfs-pr/userland-plan.md).
 - [ ] Then replace the old in-kernel driver on `macbook` (its images still
       have the version from before the reviews).
 - [ ] Decide whether the userlandfs fixes go to RenkuOS first, on their own.
