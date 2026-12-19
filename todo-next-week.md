@@ -62,6 +62,13 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] New image from `macbook` at the end of the week if anything
       changed, and install it.
 
+## APFS driver (added 2026-12-18)
+
+- [ ] Ask the maintainers whether a built-in APFS driver is wanted (talking
+      points in apfs-pr/). No PR before that and before #1556 is decided.
+- [ ] Get a new USB drive with APFS, test the fixed driver on the MacBook,
+      then put the fixes on `macbook` (its images still have the old one).
+
 ## Parked (no action planned)
 
 - #5 32-bit gcc2 build (needs Linux), #7 sleep (needs system suspend),

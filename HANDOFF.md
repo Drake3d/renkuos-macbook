@@ -337,7 +337,7 @@ Nobody else has an SPI keyboard or trackpad PR.
 | Wi-Fi BCM4350 | #1358 is for the BCM4360 (14e4:43a0); #1518 edits `brcmfmac/driver.cpp` | Not a duplicate; a rebase if #1518 merges first. |
 | Brightness | #1438 edits `intel_extreme/mode.cpp` | Conflicts with ours; rebase. |
 | FAT | #977, #1615 edit the same file | Both merge cleanly with ours. |
-| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Another route to the same goal, no common files. |
+| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Another route to the same goal, no common files. Our PR is on hold until it is decided and the maintainers have been asked; see `apfs-pr/`. |
 
 ## Done (all on `macbook`, tested unless noted)
 
@@ -616,6 +616,8 @@ again (the test copies are gone with the 2026-11-26 image).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
 - spi-pr2/: the SPI controller PR, ready to open once #1674 merges: the
   patch, the PR text and the stress test script.
+- apfs-pr/: why the APFS PR is on hold, talking points for the
+  maintainers, and the result of the review and its tests.
 - todo-next-week.md: the to-do list for the week of 2026-11-30.
 - bluetooth-fixes-shelved.patch: the paused Bluetooth fixes (#16-#18).
 - apfs-snapshots-shelved.patch, trackpad-machine-model.patch: shelved
