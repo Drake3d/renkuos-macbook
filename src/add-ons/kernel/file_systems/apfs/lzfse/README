@@ -1,6 +1,7 @@
 Apple LZFSE and LZVN decoders, imported for the APFS driver (compressed
-files, decmpfs types 7, 8, 11 and 12). The only change is the SPDX line at
-the top of each file.
+files, decmpfs types 7, 8, 11 and 12). Changes: the SPDX line at the top of
+each file, and stricter checks of damaged input (see the history of this
+folder).
 
 Source:  https://github.com/lzfse/lzfse
 Commit:  e634ca58b4821d9f3d560cdc6df5dec02ffc93fd (2017-05-22)
