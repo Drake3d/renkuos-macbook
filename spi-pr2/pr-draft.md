@@ -1,4 +1,4 @@
-DRAFT - one [bracket] left, under Provenance. Do not open before #1674 merges.
+DRAFT - complete. Do not open before #1674 merges.
 
 Title: pch_spi: add a driver for Intel LPSS SPI controllers (2/4: MacBook SPI keyboard and trackpad)
 
@@ -27,7 +27,7 @@ The driver ships in the system package for x86 and x86_64, so it also loads on o
 
 ## Provenance
 
-Written for RenkuOS. Register names follow the PXA2xx SSP documentation. The PCI IDs are the ones in `src/data/ids/pci.ids`, and the reset register and 120 MHz clock match `pch_i2c`. [Say where the clock and chip select registers (0x200, 0x224) come from, or that they were only confirmed by the hardware working.]
+Written for RenkuOS. Register names follow the PXA2xx SSP documentation. The PCI IDs are the ones in `src/data/ids/pci.ids`, and the 120 MHz input clock is the one `pch_i2c` uses. The clock, reset and chip select registers (0x200, 0x204, 0x224) and their bits were checked against Intel's "7th and 8th Generation Intel Processor Family I/O for U/Y Platforms" datasheet, volume 2, revision 005, sections 12.3.1, 12.3.2 and 12.3.8. That datasheet covers the tested port; the desktop chipsets' datasheets were not checked.
 
 ## Revert plan
 

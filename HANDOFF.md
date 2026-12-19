@@ -234,9 +234,12 @@ separate build fix as its own commit after it.
          hardware, a stress run and a revert plan; all in
          spi-pr2/pr-draft.md. Stress run (spi-pr2/stress-run.sh, run on
          the MacBook from the USB drive): 3 x 5 minutes idle, CPU load,
-         CPU and disk load, 0 SPI errors. Still to fill in: where the LPSS
-         clock and chip select registers (0x200, 0x224) come from; not
-         found in the old sessions. The PCI IDs match pci.ids.
+         CPU and disk load, 0 SPI errors. The PR text is complete. The
+         clock, reset and chip select registers (0x200, 0x204, 0x224) and
+         their bits match Intel's 7th/8th Gen U/Y I/O datasheet, volume 2,
+         rev. 005, sections 12.3.1, 12.3.2 and 12.3.8 (pages 658-664);
+         the desktop chipsets' datasheets were not checked. The PCI IDs
+         match pci.ids.
       3. apple_spi driver (`5bae97f079` with `1212c00b37` and the
          driver parts of later commits, ~2,450 lines).
       4. Backlight (`6cd5e7ad96`), media keys (`4831765610`,
