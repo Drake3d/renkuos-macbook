@@ -1,7 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
 Last updated 2026-12-19 (APFS goes into the tree as a kernel driver; SPI lock
-PR passes CI; nightly repaired; kernel driver tested on the MacBook). Read this first when continuing on another
+PR passes CI; nightly repaired; kernel driver tested on the MacBook; sound
+values checked against the datasheets). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -38,6 +39,9 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     image built from it on the M1 Mac (hrev60072+3425, 2026-12-19) was tested on
     the MacBook: the user reports that everything works. Not tried on the
     Dell, which is not available at the moment.
+    Tip since then: `11798e28dd` (2026-12-19, pushed): the sound driver's
+    values corrected against the datasheets, tested on the MacBook. The
+    image above does not have it yet.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -378,7 +382,9 @@ Details, test results, the next MacBook test and the PR conditions:
 - Volume, mute, brightness (F1/F2) and media keys (F7-F9) via the
   media_keys input_server filter.
 - intel_extreme: Kaby Lake ULT GT3 treated as mobile (brightness works).
-- hda (CS8409): speakers, headphone jack, internal microphones.
+- hda (CS8409): speakers, headphone jack, internal microphones. Values
+  checked against the datasheets in `11798e28dd`; what is missing is in
+  section 10 of sound-cs8409-design.md.
 - FaceTime HD camera (5 commits): driver `facetimehd`, test tool
   `facetimehd_capture`, media add-on (CodyCam works, ~30 fps), Camera
   preferences app, package `facetimehd.hpkg`.
@@ -569,6 +575,12 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    Issue: [#7](https://github.com/Drake3d/renkuos-macbook/issues/7).
 4. Speakers sometimes silent until a reboot (seen once): on recurrence,
    try Media preferences > Restart media services and save the syslog.
+   Cause unknown. The amplifiers recover from their own faults without
+   limit, so a set-up write that failed is the likelier cause; the driver
+   logs a timeout ("timed out") but does not try again.
+   The MacBook runs a test copy of hda (the code of `11798e28dd`) with
+   `apple_debug` on. Once an image with that commit is installed, run
+   uninstall.sh from sound-test/ on the USB drive.
    Issue: [#8](https://github.com/Drake3d/renkuos-macbook/issues/8).
 5. APFS: sealed volumes (every macOS 11+ System volume, and the cryptex
    images in Preboot) do not mount: their file-system tree nodes fail the
@@ -652,7 +664,8 @@ again (the test copies are gone with the 2026-11-26 image).
 ## Notes in this branch
 
 - camera-facetimehd-design.md: camera hardware, sources, phase results.
-- sound-cs8409-design.md: CS8409 audio design and provenance.
+- sound-cs8409-design.md: CS8409 audio design and provenance, the datasheet
+  check (section 9) and what is missing (section 10).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
 - spi-pr2/: the SPI controller PR, ready to open once #1674 merges: the
   patch, the PR text and the stress test script.

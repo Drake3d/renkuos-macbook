@@ -84,6 +84,15 @@ See apfs-pr/in-kernel-plan.md.
 - [ ] Try that ISO on the Dell, once it is available again.
 - [ ] Decide whether the userlandfs and fs_shell fixes go to RenkuOS first.
 
+## Sound (see sound-cs8409-design.md, sections 9 and 10)
+
+- [x] Check the driver's values against the datasheets; test on the MacBook.
+- [ ] Retry failed set-up and log amplifier faults (#8).
+- [ ] Headphones without the undocumented registers and the PLL.
+- [ ] Amplifiers off after a long silence.
+- [ ] Headset microphone.
+- [ ] Next image from `macbook`: install it, then run sound-test/uninstall.sh.
+
 ## Parked (no action planned)
 
 - #5 32-bit gcc2 build (needs Linux), #7 sleep (needs system suspend),

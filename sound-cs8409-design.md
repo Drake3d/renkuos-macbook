@@ -1,6 +1,8 @@
 # MacBookPro14,1 sound: CS8409 design and provenance
 
-Status: design only, nothing implemented. Approach agreed: learn from the Linux
+Status (2026-12-19): phases 1 to 3 and the internal microphones are done and
+tested on the MacBook. Sections 1 to 7 are the original design; section 9 has
+the datasheet check, section 10 what is missing. Approach agreed: learn from the Linux
 drivers, write new MIT code, record where every fact came from (option 1).
 
 ## 1. Hardware, from the machine's syslog (verified)
@@ -84,7 +86,7 @@ summary of a truncated page and must be re-read before use.
   configuration, then send vendor verb 0x7f0 = 0x00b6. Pins 36 and 37 get
   pin control OUT_EN.
 - **Each SSM3515:** 7 register writes and 2 reads (channel, mode, volume, power-up).
-  Volume 0x48 is about −24 dB, a deliberate reduction in [D].
+  Volume 0x48 is −3 dB (datasheet); the driver uses 0x60, −12 dB.
 - **Converter sync:** coefficient 0x17 is written around nodes 2 and 3.
 - **Playback format:** 44.1 kHz only, 24- or 32-bit, **4 channels**: stereo
   duplicated to both pairs [D]. A 2-channel stream on this machine gives
@@ -193,3 +195,43 @@ so a failed boot can be read from the syslog.
 - The media server saves the mixer's recording gain
   (`Media/multi_audio_settings`) and sets it again at start-up, after the
   driver, so a saved slider position wins over the driver's default.
+
+## 9. Datasheet check (2026-12-19, `11798e28dd`)
+
+Datasheets: SSM3515 Rev. A (Analog Devices); CS42L42 DS1083F8 (Cirrus Logic,
+statics.cirrus.com/pubs/proDatasheet/CS42L42_DS1083F8.pdf), as there is no
+public one for the CS42L83. None was found for the CS8409; its registers were
+compared with the names and comments in Cirrus's Linux driver.
+
+- **SSM3515:** every value is valid. 0x04 = 0x51 is 32 bit clocks per slot,
+  which fits the CS8409's slots at bits 0, 32, 64 and 96. The limiter is off
+  (the chip's default). Faults recover automatically, without limit.
+- **SSM3515 automatic power-down** (register 0x00, bit 7): on after a reset;
+  the driver turns it off, and it has to stay off. Tried with it on: it starts
+  after 2048 silent samples (46 ms), and clicks 0.6 s apart audibly faded in.
+- **CS42L83:** the documented values match the CS42L42 datasheet. Reserved
+  there, so known from the macOS trace only: 0x107e, 0x1b08 and 0x2102.
+- **CS42L83 PLL:** it is started, but MCLK_SRC_SEL (0x1201) selects the SCLK
+  pin, so by the datasheet it is not used (it makes 8.192 MHz).
+- **CS42L83 interrupts:** the driver no longer unmasks them.
+- **CS8409, not confirmed by any source but the trace:** the 44.1 kHz fields
+  (coefficients 0x01, 0x04, 0x05, 0x07, 0x08), 0x14 and 0x15, and the vendor
+  verb 0x7f0.
+- The stream holds exact zeros while nothing plays.
+
+## 10. Missing
+
+- Headset microphone (pin 60, the CS42L83's input).
+- Silent speakers, seen once (issue #8): no retry when a set-up write fails,
+  and no check of the amplifiers' status while playing.
+- Amplifiers stay on while idle. Idea: the driver sees the buffers before they
+  play, so it could power the amplifiers down after a long silence and up
+  again ahead of the next sound.
+- Try the headphones without 0x107e, 0x1b08, 0x2102 and the PLL, each alone.
+- No crossover or equalizer for the two speaker pairs; 44.1 kHz only.
+- Only the MacBookPro14,1 (106b:3300). Sleep needs system suspend (#7).
+- Before a RenkuOS PR: say openly which values come from the trace alone, and
+  about 1,240 lines need a splitting plan or the size label.
+
+Test kit: working/sound-test on the M1 Mac and sound-test/ on the USB drive
+(install.sh, collect.sh, uninstall.sh, clicks.wav).
