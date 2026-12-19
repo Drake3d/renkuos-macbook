@@ -784,6 +784,12 @@ brcmf_init_driver(device_node* node, void** _cookie)
 		return B_OK;
 	}
 
+	status_t status = vc_mailbox_init();
+	if (status != B_OK) {
+		brcmf_free_info(info);
+		return status;
+	}
+
 	device_node* acpiNode = sDeviceManager->get_parent_node(node);
 	acpi_device_module_info* acpi;
 	acpi_device device;
@@ -792,7 +798,7 @@ brcmf_init_driver(device_node* node, void** _cookie)
 	sDeviceManager->put_node(acpiNode);
 
 	brcmf_crs crs = {};
-	status_t status = acpi->walk_resources(device, (ACPI_STRING)"_CRS",
+	status = acpi->walk_resources(device, (ACPI_STRING)"_CRS",
 		brcmf_parse_crs, &crs);
 	if (status != B_OK || crs.address == 0) {
 		ERROR("missing ACPI resources\n");
@@ -934,11 +940,25 @@ static struct device_module_info sBrcmfDevice = {
 };
 
 
+static status_t
+brcmf_driver_std_ops(int32 op, ...)
+{
+	switch (op) {
+		case B_MODULE_INIT:
+			return B_OK;
+		case B_MODULE_UNINIT:
+			vc_mailbox_uninit();
+			return B_OK;
+	}
+	return B_ERROR;
+}
+
+
 static struct driver_module_info sBrcmfDriver = {
 	{
 		BRCMF_DRIVER_MODULE_NAME,
 		0,
-		NULL
+		brcmf_driver_std_ops
 	},
 
 	brcmf_supports_device,
