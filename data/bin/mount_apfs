@@ -1,0 +1,38 @@
+#!/bin/sh
+#
+# Copyright 2026, RenkuOS contributors.
+# Distributed under the terms of the MIT License.
+# SPDX-License-Identifier: MIT
+#
+# Mounts an APFS volume read-only, with the driver running in userland.
+
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+	echo "usage: $(basename "$0") <device> <directory> [<volume name or index>]"
+	echo "Mounts an APFS volume read-only. Unmount it with: unmount <directory>"
+	echo "Use the index for a volume whose name contains a comma or semicolon."
+	exit 1
+fi
+
+device="$1"
+directory="$2"
+parameters="apfs"
+if [ $# -eq 3 ]; then
+	parameters="apfs volume=$3"
+fi
+
+# don't let the commands below take the paths for options
+case "$device" in -*) device="./$device" ;; esac
+case "$directory" in -*) directory="./$directory" ;; esac
+
+created=
+if [ ! -d "$directory" ]; then
+	mkdir -p "$directory" || exit 1
+	created=1
+fi
+
+mount -ro -t userlandfs -p "$parameters" "$device" "$directory"
+result=$?
+if [ $result -ne 0 ] && [ -n "$created" ]; then
+	rmdir "$directory"
+fi
+exit $result

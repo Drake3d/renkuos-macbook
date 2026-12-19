@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Read-only Apple File System (APFS) driver: an add-on for UserlandFS, as a
+# package of its own.
+#
+# The sources need a modern compiler, but userlandfs_server loads add-ons built
+# with the compiler of the primary architecture. So there is no package for the
+# x86_gcc2 hybrid.
+
+if $(TARGET_CC_IS_LEGACY_GCC_$(TARGET_PACKAGING_ARCH)) != 1 {
+
+local apfsPackage = apfs.hpkg ;
+HaikuPackage $(apfsPackage) ;
+
+AddFilesToPackage add-ons userlandfs : apfs ;
+
+AddFilesToPackage bin
+	: [ FDirName $(HAIKU_TOP) data bin mount_apfs ] ;
+
+# the license of the Unicode tables, which the system does not have
+local unicodeLicense = [ FGristFiles UnicodeLicense.txt : apfs-license ] ;
+SEARCH on $(unicodeLicense)
+	= [ FDirName $(HAIKU_TOP) src add-ons kernel file_systems apfs ] ;
+AddFilesToPackage data licenses : $(unicodeLicense) : "Unicode v3" ;
+
+BuildHaikuPackage $(apfsPackage) : apfs ;
+
+}
