@@ -6,6 +6,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <disk_device_manager.h>
 #include <fs_cache.h>
@@ -17,6 +19,7 @@
 #include <fs/node_monitor.h>
 
 #include "Debug.h"
+#include "Requests.h"
 
 #include "../FileSystem.h"
 #include "../IORequestInfo.h"
@@ -475,6 +478,48 @@ update_disk_device_job_progress(disk_job_id jobID, float progress)
 {
 	// Only needed when we decide to add disk system support.
 	return true;
+}
+
+
+// #pragma mark - permissions
+
+
+// check_access_permissions
+status_t
+check_access_permissions(int accessMode, mode_t mode, gid_t nodeGroupID,
+	uid_t nodeUserID)
+{
+	// The server runs as root, so check the team the request comes from.
+	uid_t uid = geteuid();
+	gid_t gid = getegid();
+	RequestThread* thread = RequestThread::GetCurrentThread();
+	RequestThreadContext* context = thread != NULL ? thread->GetContext() : NULL;
+	if (context != NULL && context->GetRequest() != NULL) {
+		uid = context->GetRequest()->user;
+		gid = context->GetRequest()->group;
+	}
+
+	int userPermissions = (mode & S_IRWXU) >> 6;
+	int groupPermissions = (mode & S_IRWXG) >> 3;
+	int otherPermissions = mode & S_IRWXO;
+
+	int permissions;
+	if (uid == 0) {
+		// root may always read and write, but at least one of the X bits must
+		// be set for execute permission
+		permissions = userPermissions | groupPermissions | otherPermissions
+			| S_IROTH | S_IWOTH;
+		if (S_ISDIR(mode))
+			permissions |= S_IXOTH;
+	} else if (uid == nodeUserID)
+		permissions = userPermissions;
+	else if (gid == nodeGroupID) {
+		// TODO: The request does not tell the team's supplementary groups.
+		permissions = groupPermissions;
+	} else
+		permissions = otherPermissions;
+
+	return (accessMode & ~permissions) == 0 ? B_OK : B_PERMISSION_DENIED;
 }
 
 
