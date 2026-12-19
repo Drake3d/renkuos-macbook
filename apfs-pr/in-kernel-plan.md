@@ -32,7 +32,8 @@ the driver commit before a PR.
   end, and one form of uncompressed data (type 9) was not read. Our bugs,
   fixed on both branches.
 - 277 files were not found. Probably Time Machine moved them when it started
-  a new backup after the list was made. Not proven: the next test shows it.
+  a new backup after the list was made. The next test, with the drive ejected
+  right after making the list, found every file, which fits.
 - The script hung after "unmount: 0". Not explained, and not reproduced in a
   VM. The syslogs end with userlandfs cleaning up after the dead server. The
   new test script records the threads and semaphores if it happens again.
@@ -47,11 +48,30 @@ the driver commit before a PR.
 - The whole MacBook procedure, starting from the packages now on the MacBook.
   One large file: 133 MB/s on the first read, 29 MB/s with the userland one.
 
-Not done: real hardware with this version; a 32-bit build (the kernel is
+Not done: a 32-bit build (the kernel is
 always built with the newer GCC, so gcc 2.95 is not expected to be a problem);
 clang-format; a test together with #1556.
 
-## Next: the MacBook test
+## MacBook test passed, 2026-12-19
+
+MacBookPro14,1, 5 TB USB drive with a Time Machine backup (2 million files,
+case-sensitive, 1 snapshot), driver `a39b0777ec`:
+
+- 601 of 601 files and 57 of 57 symlinks match macOS; small buffers right.
+- 360 MB file: 110 MB/s on the first read.
+- Eight threads in one open folder for 30 s: 1,347,965 reads, no errors.
+- Writing refused, clean unmount, no hang, no APFS error in the syslog. A few
+  USB stalls (xhci) were logged just before mounting, without effect.
+- Results: /Volumes/Source/working/apfs-kernel-test/results on the M1 Mac.
+
+## On `macbook` since `5ee16a0b50`
+
+The driver binary built there is identical to the tested one. A full image with
+the personal packages boots in QEMU and reads 3,004 files and 80 symlinks
+correctly, in two mounts; bfs_shell and fat_shell still work with the fs_shell
+fixes. That full image has not run on the MacBook.
+
+## How to repeat the MacBook test
 
 Kit: `apfs-kernel-test/` on the stick NEWFATVO, source on the M1 Mac in
 /Volumes/Source/working/apfs-kernel-test (not in git). The APFS drive is the
@@ -70,7 +90,7 @@ Kit: `apfs-kernel-test/` on the stick NEWFATVO, source on the M1 Mac in
 
 - [ ] David decides: optional package (recommended: a bug then cannot affect
       people who do not use APFS) or in every image.
-- [ ] MacBook test above.
+- [x] MacBook test.
 - [ ] #1556 merged; rebase, test against it.
 - [ ] Size: about 15,700 lines (4,700 generated Unicode tables, 3,200 Apple's
       decoder). Needs the `oversize-approved` label or a plan to split it.

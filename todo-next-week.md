@@ -69,17 +69,18 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] #1674 SPI lock: all checks pass, waits for an approval. Once merged:
       rebase `pch-spi`, rebuild, ask the user, open SPI part 2.
 
-## APFS driver (kernel driver since 2026-12-19, on hold)
+## APFS driver (kernel driver since 2026-12-19; PR waits for #1556)
 
 See apfs-pr/in-kernel-plan.md.
 
 - [x] Ask about the direction: it goes into the tree as a kernel driver.
 - [x] Test the userland driver on the MacBook: it crashed; cause found, fixed.
-- [ ] Test the kernel driver on the MacBook (kit on NEWFATVO, 5 TB drive).
+- [x] Test the kernel driver on the MacBook: passed 2026-12-19.
 - [ ] Decide: optional package, or in every image.
 - [x] Push the newest APFS commits to the personal repository as a backup.
 - [ ] After #1556 is merged: rebase, test against it, 32-bit build, review, PR.
-- [ ] Then replace the old in-kernel driver on `macbook`.
+- [x] Replace the old in-kernel driver on `macbook` (`5ee16a0b50`).
+- [ ] Build a new ISO from `macbook` and install it when wanted.
 - [ ] Decide whether the userlandfs and fs_shell fixes go to RenkuOS first.
 
 ## Parked (no action planned)

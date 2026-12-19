@@ -1,7 +1,7 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
 Last updated 2026-12-19 (APFS goes into the tree as a kernel driver; SPI lock
-PR passes CI; nightly repaired). Read this first when continuing on another
+PR passes CI; nightly repaired; kernel driver tested on the MacBook). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -33,8 +33,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     user's edit that removed the extra copy; it is no longer needed.
     Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
     MacBook and the Dell and pushed.
-  - APFS work not on `macbook` yet, pushed here as a backup on 2026-12-19 (no
-    PR; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
+    Then `5ee16a0b50` (2026-12-19, pushed): the old APFS driver replaced by
+    the reviewed one from `apfs-readonly`, tested on the MacBook.
+  - APFS branches for a later PR, pushed 2026-12-19 (no
+    PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
     version, the current direction). See "APFS in the kernel".
   - The old local branches `apfs` and `apple-spi-input` were deleted on
@@ -353,17 +355,20 @@ Nobody else has an SPI keyboard or trackpad PR.
 
 The read-only driver goes into the RenkuOS tree as a native kernel driver.
 Details, test results, the next MacBook test and the PR conditions:
-`apfs-pr/in-kernel-plan.md`. On hold since 2026-12-19 at the user's request,
-until they run that test.
+`apfs-pr/in-kernel-plan.md`.
 
-- Branch `apfs-readonly`. Passes every VM test; this version has not run on
-  real hardware yet.
+- Branch `apfs-readonly`. Passed the MacBook test on 2026-12-19 with a 5 TB
+  Time Machine drive, and every VM test.
+- The same driver is on `macbook` since `5ee16a0b50`.
 - The userland version crashed on the MacBook, through a bug in userlandfs
   that is fixed on `apfs-userland`.
 - No PR before #1556 is merged, tested against, and the user says go.
 - Open question to the user: optional package or in every image.
-- **`macbook` images still contain the old in-kernel driver from before the
-  reviews. Do not plug unknown APFS drives into a machine that runs them.**
+- **Images built before `5ee16a0b50` contain the old driver from before the
+  reviews, the haiku-nightly-anyboot.iso of 2026-12-18 on the M1 Mac
+  included. Do not plug unknown APFS drives into a machine that runs them.**
+  The MacBook itself has the new driver as a package; installing an older
+  image brings the old one back.
 
 ## Done (all on `macbook`, tested unless noted)
 
