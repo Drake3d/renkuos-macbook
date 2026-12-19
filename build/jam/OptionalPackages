@@ -3,6 +3,7 @@
 # be used.
 
 # Available Optional Packages:
+#	APFS					- read-only Apple File System (APFS) driver
 #	BeOSCompatibility		- creates links within the system to support old apps
 #	Development				- more complete dev environment (including autotools)
 #	DevelopmentBase			- basic development environment (gcc, headers, libs,...)
@@ -27,6 +28,13 @@ if $(HAIKU_INCLUDE_SOURCES) = 1 {
 		:
 		nameFromMetaInfo
 		;
+}
+
+
+# APFS
+if [ IsOptionalHaikuImagePackageAdded APFS ] {
+	AddPackageFilesToHaikuImage system packages : apfs.hpkg
+		: nameFromMetaInfo ;
 }
 
 

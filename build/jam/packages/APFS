@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Read-only Apple File System (APFS) driver, as a package of its own. It
+# needs no change to the kernel, so it can be installed on a stock system.
+
+local apfsPackage = apfs.hpkg ;
+HaikuPackage $(apfsPackage) ;
+
+AddFilesToPackage add-ons kernel file_systems : apfs ;
+
+# the license of the Unicode tables, which the system does not have
+local unicodeLicense = [ FGristFiles UnicodeLicense.txt : apfs-license ] ;
+SEARCH on $(unicodeLicense)
+	= [ FDirName $(HAIKU_TOP) src add-ons kernel file_systems apfs ] ;
+AddFilesToPackage data licenses : $(unicodeLicense) : "Unicode v3" ;
+
+BuildHaikuPackage $(apfsPackage) : apfs ;
