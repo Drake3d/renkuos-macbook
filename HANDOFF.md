@@ -2,7 +2,8 @@
 
 Last updated 2026-12-19 (APFS goes into the tree as a kernel driver; SPI lock
 PR passes CI; nightly repaired; kernel driver tested on the MacBook; sound
-values checked against the datasheets). Read this first when continuing on another
+values checked against the datasheets; newest RenkuOS merged, image works on
+the MacBook). Read this first when continuing on another
 computer. This branch (`notes`) holds only notes; all the code is on the
 `macbook` branch of this repository, its default branch.
 
@@ -10,7 +11,7 @@ computer. This branch (`notes`) holds only notes; all the code is on the
 
 - Code: github.com/Drake3d/renkuos-macbook.
   - `macbook` (work here, the default branch): everything, on RenkuOS
-    `main` `76688df9fd` (merged 2026-12-18). It was called `apple-spi-input` on GitHub and
+    `main` `5e6e94a9e7` (merged 2026-12-19). It was called `apple-spi-input` on GitHub and
     `wifi` locally; renamed `macbook` on 2026-11-26 (GitHub redirects the
     old name). The `apfs` and `wifi` branches were merged into it by pull
     requests #1, #2, #3 and #21, and are gone from GitHub. Contents, in
@@ -41,7 +42,17 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Dell, which is not available at the moment.
     Tip since then: `11798e28dd` (2026-12-19, pushed): the sound driver's
     values corrected against the datasheets, tested on the MacBook. The
-    image above does not have it yet.
+    image above does not have it.
+    Then RenkuOS `main` `5e6e94a9e7` (61 commits) was merged:
+    `c8e48dc0e8`, with one conflict, in `brcmf_init_driver()` (brcmfmac):
+    the PCIe path must stay ahead of RenkuOS's new Raspberry Pi mailbox
+    step, or the MacBook has no Wi-Fi. Tip: `74f3780917` (2026-12-19,
+    pushed), a build fix: the PCI x86 Jamfile now tracks the ecam headers.
+    The full image (hrev60072+3488, built 11:22) is installed on the
+    MacBook: it starts, sound works, and the user reports that everything
+    seems to work. An image of the same version built at 08:54 crashes at
+    start-up (see "Updating from RenkuOS main"); do not use it. Not tried
+    on the Dell.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -191,7 +202,8 @@ tool aborts with "dyld: Library not loaded", find them with
 ### Updating from RenkuOS main
 
 Done on 2026-11-25 (711 commits), 2026-12-02 (365 commits),
-2026-12-03 (146 commits) and 2026-12-18 (1,539 commits) by merging
+2026-12-03 (146 commits), 2026-12-18 (1,539 commits) and
+2026-12-19 (61 commits) by merging
 (not rebasing, so pushed history stays):
 
 ```
@@ -213,6 +225,17 @@ compiled, so nothing showed it. Look also for a new RenkuOS driver with
 the same name or for the same device as one of ours (`apple_smc`).
 Build, test the nightly on the MacBook, then commit the merge; keep a
 separate build fix as its own commit after it.
+
+Always build from scratch after a merge: move `generated.x86_64/objects`
+aside first (a full build takes about 7 minutes on the M1 Mac). On
+2026-12-19 jam did not see that a header had changed for a source that a
+driver borrows from another folder, so the image mixed old and new code
+and panicked at start-up on the MacBook ("Divide Error Exception" in
+`ECAMPCIControllerACPI::AcpiCrsScanCallback`). That one Jamfile is fixed
+(`74f3780917`), but many others borrow sources the same way.
+Also start the image in QEMU with `-machine q35` and UEFI firmware before
+burning it: QEMU's default machine has no PCI Express configuration table
+and did not show the crash; q35 showed exactly the same one.
 
 ## Rules we work by
 
@@ -578,9 +601,11 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    Cause unknown. The amplifiers recover from their own faults without
    limit, so a set-up write that failed is the likelier cause; the driver
    logs a timeout ("timed out") but does not try again.
-   The MacBook runs a test copy of hda (the code of `11798e28dd`) with
-   `apple_debug` on. Once an image with that commit is installed, run
-   uninstall.sh from sound-test/ on the USB drive.
+   The MacBook runs the packaged hda again (2026-12-19). After a
+   reinstall that keeps the partition, /boot/system/settings/packages from
+   a driver test survives while the test driver does not: the packaged hda
+   stays hidden and there is no sound. Run uninstall.sh from sound-test/
+   on the USB drive, before or after installing, and reboot.
    Issue: [#8](https://github.com/Drake3d/renkuos-macbook/issues/8).
 5. APFS: sealed volumes (every macOS 11+ System volume, and the cryptex
    images in Preboot) do not mount: their file-system tree nodes fail the

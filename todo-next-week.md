@@ -81,7 +81,9 @@ See apfs-pr/in-kernel-plan.md.
 - [ ] After #1556 is merged: rebase, test against it, 32-bit build, review, PR.
 - [x] Replace the old in-kernel driver on `macbook` (`5ee16a0b50`).
 - [x] Build a new ISO from `macbook`: works on the MacBook (2026-12-19).
-- [ ] Try that ISO on the Dell, once it is available again.
+- [x] Merge RenkuOS `main` `5e6e94a9e7`, build a new ISO from scratch: works
+      on the MacBook (2026-12-19, hrev60072+3488, built 11:22).
+- [ ] Try that newer ISO on the Dell, once it is available again.
 - [ ] Decide whether the userlandfs and fs_shell fixes go to RenkuOS first.
 
 ## Sound (see sound-cs8409-design.md, sections 9 and 10)
@@ -91,7 +93,8 @@ See apfs-pr/in-kernel-plan.md.
 - [ ] Headphones without the undocumented registers and the PLL.
 - [ ] Amplifiers off after a long silence.
 - [ ] Headset microphone.
-- [ ] Next image from `macbook`: install it, then run sound-test/uninstall.sh.
+- [x] New image from `macbook` installed, sound-test/uninstall.sh run:
+      sound works (2026-12-19).
 
 ## Parked (no action planned)
 
