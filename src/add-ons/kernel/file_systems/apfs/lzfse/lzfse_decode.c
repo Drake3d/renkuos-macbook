@@ -43,8 +43,9 @@ size_t lzfse_decode_buffer_with_scratch(uint8_t *__restrict dst_buffer,
 
   // Decode
   int status = lzfse_decode(s);
+  // Truncated input can also end as DST_FULL, so count what was written.
   if (status == LZFSE_STATUS_DST_FULL)
-    return dst_size;
+    return (size_t)(s->dst - dst_buffer);
   if (status != LZFSE_STATUS_OK)
     return 0;                           // failed
   return (size_t)(s->dst - dst_buffer); // bytes written
