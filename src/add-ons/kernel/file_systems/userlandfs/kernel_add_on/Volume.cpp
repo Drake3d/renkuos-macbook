@@ -316,7 +316,8 @@ Volume::Volume(FileSystem* fileSystem, fs_volume* fsVolume)
 	fVNodes(NULL),
 	fIORequestInfosByID(NULL),
 	fIORequestInfosByStruct(NULL),
-	fVNodeCountingEnabled(false)
+	fVNodeCountingEnabled(false),
+	fMounted(false)
 {
 	mutex_init(&fLock, "userlandfs volume");
 }
@@ -844,8 +845,31 @@ Volume::Mount(const char* device, uint32 flags, const char* parameters)
 	// init the volume ops vector we'll give the VFS
 	_InitVolumeOps();
 
+	fMounted = true;
 	return B_OK;
 }
+
+/*!	Does what the server can't do anymore: finishes the I/O requests it still
+	had, and puts the nodes it still had references to. Either would keep the
+	volume busy forever.
+	Called repeatedly by the notification thread after the connection is lost.
+*/
+void
+Volume::CleanUpAfterServer()
+{
+	// Operations still running use the requests and change the node counts.
+	if (!fFileSystem->GetPortPool()->IsDrained())
+		return;
+
+	MutexLocker locker(fLock);
+	if (!fMounted)
+		return;
+	locker.Unlock();
+
+	_FailPendingIORequests();
+	_PutAllPendingVNodes();
+}
+
 
 // Unmount
 status_t
@@ -853,10 +877,21 @@ Volume::Unmount()
 {
 	status_t error = _Unmount();
 
+	// The file system has to put its root node when unmounting. If the server
+	// is gone, do that in its place: the VFS panics on nodes left behind.
+	if (error != B_OK && fFileSystem->GetPortPool()->IsDisconnected()) {
+		MutexLocker locker(fLock);
+		bool putRoot = fVNodes != NULL && fVNodes->Lookup(fRootID) != NULL;
+		locker.Unlock();
+		if (putRoot)
+			put_vnode(fFSVolume, fRootID);
+	}
+
 	// free the memory associated with the maps
 	{
 		// vnodes
 		MutexLocker _(fLock);
+		fMounted = false;
 		if (fVNodes != NULL) {
 			VNode* node = fVNodes->Clear(true);
 			while (node != NULL) {
@@ -897,36 +932,12 @@ Volume::Unmount()
 status_t
 Volume::Sync()
 {
-	// check capability
-	if (!HasCapability(FS_VOLUME_CAPABILITY_SYNC))
-		return B_BAD_VALUE;
-
-	// get a free port
-	RequestPort* port = fFileSystem->GetPortPool()->AcquirePort();
-	if (!port)
-		return B_ERROR;
-	PortReleaser _(fFileSystem->GetPortPool(), port);
-
-	// prepare the request
-	RequestAllocator allocator(port->GetPort());
-	SyncVolumeRequest* request;
-	status_t error = AllocateRequest(allocator, &request);
-	if (error != B_OK)
-		return error;
-
-	request->volume = fUserlandVolume;
-
-	// send the request
-	KernelRequestHandler handler(this, SYNC_VOLUME_REPLY);
-	SyncVolumeReply* reply;
-	error = _SendRequest(port, &allocator, &handler, (Request**)&reply);
-	if (error != B_OK)
-		return error;
-	RequestReleaser requestReleaser(port, reply);
-
-	// process the reply
-	if (reply->error != B_OK)
-		return reply->error;
+	status_t error = _Sync();
+	if (error != B_OK && fFileSystem->GetPortPool()->IsDisconnected()) {
+		// The VFS syncs before it unmounts, and gives up on an error.
+		WARN(("Volume::Sync(): connection lost, nothing left to sync\n"));
+		return B_OK;
+	}
 	return error;
 }
 
@@ -1007,12 +1018,11 @@ Volume::Lookup(void* dir, const char* entryName, ino_t* vnid)
 	if (error != B_OK && fFileSystem->GetPortPool()->IsDisconnected()
 		&& dir == fRootNode && strcmp(entryName, ".") == 0) {
 		WARN(("Volume::Lookup(): connection lost, emulating lookup `.'\n"));
+		// This reference is the VFS's, so don't count it as the server's.
 		void* entryNode;
-		if (GetVNode(fRootID, &entryNode) != B_OK)
+		if (get_vnode(fFSVolume, fRootID, &entryNode) != B_OK)
 			RETURN_ERROR(B_BAD_VALUE);
 		*vnid = fRootID;
-		// The VFS will balance the get_vnode() call for the FS.
-		_DecrementVNodeCount(*vnid);
 		return B_OK;
 	}
 	return error;
@@ -3712,6 +3722,43 @@ Volume::_Mount(const char* device, uint32 flags, const char* parameters)
 	return error;
 }
 
+// _Sync
+status_t
+Volume::_Sync()
+{
+	// check capability
+	if (!HasCapability(FS_VOLUME_CAPABILITY_SYNC))
+		return B_BAD_VALUE;
+
+	// get a free port
+	RequestPort* port = fFileSystem->GetPortPool()->AcquirePort();
+	if (!port)
+		return B_ERROR;
+	PortReleaser _(fFileSystem->GetPortPool(), port);
+
+	// prepare the request
+	RequestAllocator allocator(port->GetPort());
+	SyncVolumeRequest* request;
+	status_t error = AllocateRequest(allocator, &request);
+	if (error != B_OK)
+		return error;
+
+	request->volume = fUserlandVolume;
+
+	// send the request
+	KernelRequestHandler handler(this, SYNC_VOLUME_REPLY);
+	SyncVolumeReply* reply;
+	error = _SendRequest(port, &allocator, &handler, (Request**)&reply);
+	if (error != B_OK)
+		return error;
+	RequestReleaser requestReleaser(port, reply);
+
+	// process the reply
+	if (reply->error != B_OK)
+		return reply->error;
+	return error;
+}
+
 // _Unmount
 status_t
 Volume::_Unmount()
@@ -4522,10 +4569,16 @@ PRINT(("Volume::_PutAllPendingVNodes()\n"));
 		PRINT(("Volume::_PutAllPendingVNodes() failed: still connected\n"));
 		return USERLAND_IOCTL_STILL_CONNECTED;
 	}
+	// A running operation may still get a reference or pass one on to the VFS.
+	// The notification thread calls us again when the last one has ended.
+	if (!fFileSystem->GetPortPool()->IsDrained()) {
+		PRINT(("Volume::_PutAllPendingVNodes() failed: operations running\n"));
+		return USERLAND_IOCTL_STILL_CONNECTED;
+	}
 
 	MutexLocker locker(fLock);
 
-	if (!fVNodeCountingEnabled) {
+	if (fVNodes == NULL || !fVNodeCountingEnabled) {
 		PRINT(("Volume::_PutAllPendingVNodes() failed: vnode counting "
 			"disabled\n"));
 		return USERLAND_IOCTL_VNODE_COUNTING_DISABLED;
@@ -4570,6 +4623,10 @@ PRINT(("Volume::_PutAllPendingVNodes()\n"));
 	bool nodeFound;
 	do {
 		nodeFound = false;
+
+		// With the last node put, the volume can be unmounted.
+		if (fVNodes == NULL)
+			break;
 
 		// get the next node to put
 		for (VNodeMap::Iterator it = fVNodes->GetIterator();
@@ -4674,6 +4731,35 @@ Volume::_IORequestFailed(int32 requestID, io_request* request, status_t error)
 	if (error != B_UNSUPPORTED)
 		notify_io_request(request, error);
 	return error;
+}
+
+
+//!	Finishes all requests which only the server could have finished.
+void
+Volume::_FailPendingIORequests()
+{
+	while (true) {
+		MutexLocker locker(fLock);
+		if (fIORequestInfosByID == NULL)
+			return;
+
+		int32 requestID = -1;
+		for (IORequestIDMap::Iterator it = fIORequestInfosByID->GetIterator();
+				IORequestInfo* info = it.Next();) {
+			if (!info->handedOver) {
+				requestID = info->id;
+				break;
+			}
+		}
+		locker.Unlock();
+
+		if (requestID < 0)
+			return;
+
+		WARN(("Volume::_FailPendingIORequests(): connection lost, failing "
+			"request %" B_PRId32 "\n", requestID));
+		NotifyIORequest(requestID, B_ERROR);
+	}
 }
 
 

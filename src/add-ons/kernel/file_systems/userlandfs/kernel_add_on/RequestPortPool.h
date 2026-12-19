@@ -23,6 +23,9 @@ public:
 			status_t			InitCheck() const;
 
 			bool				IsDisconnected() const;
+			bool				IsDrained();
+
+			void				Disconnect();
 
 			status_t			AddPort(RequestPort* port);
 
@@ -43,6 +46,7 @@ private:
 			int32				fFreePorts;
 			sem_id				fFreePortSemaphore;
 			volatile bool		fDisconnected;
+			bool				fNotificationsEnded;
 };
 
 #endif	// USERLAND_FS_REQUEST_PORT_POOL_H

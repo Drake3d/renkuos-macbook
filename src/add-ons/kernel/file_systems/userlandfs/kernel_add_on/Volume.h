@@ -86,6 +86,7 @@ public:
 			status_t			Mount(const char* device, uint32 flags,
 									const char* parameters);
 			status_t			Unmount();
+			void				CleanUpAfterServer();
 			status_t			Sync();
 			status_t			ReadFSInfo(fs_info* info);
 			status_t			WriteFSInfo(const struct fs_info* info,
@@ -244,6 +245,7 @@ private:
 			status_t			_Mount(const char* device, uint32 flags,
 									const char* parameters);
 			status_t			_Unmount();
+			status_t			_Sync();
 			status_t			_ReadFSInfo(fs_info* info);
 			status_t			_Lookup(void* dir, const char* entryName,
 									ino_t* vnid);
@@ -285,6 +287,7 @@ private:
 									bool unlessHandedOver);
 			status_t			_IORequestFailed(int32 requestID,
 									io_request* request, status_t error);
+			void				_FailPendingIORequests();
 			status_t			_HandOverIORequest(int32 requestID,
 									io_request** request);
 			status_t 			_FindIORequest(io_request* request,
@@ -323,6 +326,7 @@ private:
 			IORequestIDMap*		fIORequestInfosByID;
 			IORequestStructMap*	fIORequestInfosByStruct;
 	volatile bool				fVNodeCountingEnabled;
+			bool				fMounted;
 };
 
 

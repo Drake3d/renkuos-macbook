@@ -130,6 +130,7 @@ private:
 
 	static	int32				_NotificationThreadEntry(void* data);
 			int32				_NotificationThread();
+			void				_CleanUpVolumes();
 
 private:
 			Vector<Volume*>		fVolumes;

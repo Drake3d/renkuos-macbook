@@ -27,8 +27,9 @@
 
 
 // The time after which the notification thread times out at the port and
-// restarts the loop. Of interest only when the FS is deleted. It is the
-// maximal time the destructor has to wait for the thread.
+// restarts the loop. It is the maximal time the destructor has to wait for the
+// thread, and the interval in which the thread cleans up after the server has
+// died.
 static const bigtime_t kNotificationRequestTimeout = 50000;	// 50 ms
 
 
@@ -755,18 +756,47 @@ FileSystem::_NotificationThreadEntry(void* data)
 }
 
 
+// _CleanUpVolumes
+void
+FileSystem::_CleanUpVolumes()
+{
+	for (int32 i = 0;; i++) {
+		MutexLocker locker(fVolumeLock);
+		if (i >= fVolumes.Count())
+			return;
+		BReference<Volume> volume(fVolumes.ElementAt(i));
+		locker.Unlock();
+
+		volume->CleanUpAfterServer();
+	}
+}
+
+
 // _NotificationThread
 int32
 FileSystem::_NotificationThread()
 {
-	// process the notification requests until the FS is deleted
-	while (!fTerminating) {
-		if (fNotificationPort->InitCheck() != B_OK)
-			return fNotificationPort->InitCheck();
+	// process the notification requests until the FS is deleted or the server
+	// is gone
+	while (!fTerminating && fNotificationPort->InitCheck() == B_OK
+		&& !fPortPool.IsDisconnected()) {
 		KernelRequestHandler handler(this, NO_REQUEST);
 		fNotificationPort->HandleRequests(&handler, NULL,
 			kNotificationRequestTimeout);
 	}
+
+	if (!fTerminating) {
+		// The server is gone. Its volumes can only be unmounted after we have
+		// cleaned them up, which may have to wait for running operations and
+		// open files.
+		fPortPool.Disconnect();
+		while (!fTerminating) {
+			_CleanUpVolumes();
+			snooze(kNotificationRequestTimeout);
+		}
+		return B_OK;
+	}
+
 	// We eat all remaining notification requests, so that they aren't
 	// presented to the file system, when it is mounted next time.
 	// TODO: We should probably use a special handler that sends an ack reply,

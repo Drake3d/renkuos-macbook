@@ -16,7 +16,8 @@ RequestPortPool::RequestPortPool()
 	  fPortCount(0),
 	  fFreePorts(0),
 	  fFreePortSemaphore(-1),
-	  fDisconnected(false)
+	  fDisconnected(false),
+	  fNotificationsEnded(false)
 {
 	fFreePortSemaphore = create_sem(0, "request port pool");
 }
@@ -42,6 +43,27 @@ bool
 RequestPortPool::IsDisconnected() const
 {
 	return fDisconnected;
+}
+
+/*!	Returns whether the connection is lost and nobody is processing requests of
+	the server anymore. Once that is so, it stays so.
+*/
+bool
+RequestPortPool::IsDrained()
+{
+	PoolLocker _(this);
+	return fDisconnected && fNotificationsEnded && fFreePorts == fPortCount;
+}
+
+//!	Called by the notification thread when it stops processing requests.
+void
+RequestPortPool::Disconnect()
+{
+	PoolLocker _(this);
+	fDisconnected = true;
+	fNotificationsEnded = true;
+	// wake up a thread waiting for a port, see AcquirePort()
+	release_sem(fFreePortSemaphore);
 }
 
 // AddPort
@@ -89,8 +111,11 @@ RequestPortPool::AcquirePort()
 	if (error != B_OK)
 		return NULL;
 	PoolLocker _(this);
-	if (fDisconnected)
+	if (fDisconnected) {
+		// There may be more waiting threads than ports: wake up the next one.
+		release_sem(fFreePortSemaphore);
 		return NULL;
+	}
 	if (fFreePorts < 1) {
 		FATAL(("Inconsistent request port pool: We acquired the free port "
 			"semaphore, but there are no free ports.\n"));
