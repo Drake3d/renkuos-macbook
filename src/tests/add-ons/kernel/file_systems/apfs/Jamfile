@@ -5,5 +5,6 @@ UsePrivateSystemHeaders ;
 UsePrivateKernelHeaders ;
 
 SimpleTest shared_dir_test : shared_dir_test.cpp : [ TargetLibstdc++ ] ;
+SimpleTest short_buffer_test : short_buffer_test.cpp ;
 
 SubInclude HAIKU_TOP src tests add-ons kernel file_systems apfs apfs_shell ;

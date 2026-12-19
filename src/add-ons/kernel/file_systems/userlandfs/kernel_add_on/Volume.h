@@ -224,6 +224,7 @@ public:
 
 private:
 			struct VNode;
+			class ReceiptAckSender;
 			struct VNodeHashDefinition;
 			struct VNodeMap;
 			struct IORequestInfo;

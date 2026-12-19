@@ -210,6 +210,31 @@ struct Volume::IterativeFDIOCookie : public BReferenceable {
 };
 
 
+// ReceiptAckSender
+//
+// After replies with data the server waits for a receipt, and it treats any
+// other request as a fatal error. So the receipt must be sent no matter what
+// becomes of the data.
+class Volume::ReceiptAckSender {
+public:
+	ReceiptAckSender(Volume* volume, RequestPort* port)
+		:
+		fVolume(volume),
+		fPort(port)
+	{
+	}
+
+	~ReceiptAckSender()
+	{
+		fVolume->_SendReceiptAck(fPort);
+	}
+
+private:
+	Volume*			fVolume;
+	RequestPort*	fPort;
+};
+
+
 // AutoIncrementer
 class Volume::AutoIncrementer {
 public:
@@ -1065,6 +1090,7 @@ Volume::GetVNodeName(void* _node, char* buffer, size_t bufferSize)
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 
 	char* readBuffer = (char*)reply->buffer.GetData();
 	size_t nameLen = reply->buffer.GetSize();
@@ -1075,7 +1101,6 @@ Volume::GetVNodeName(void* _node, char* buffer, size_t bufferSize)
 	memcpy(buffer, readBuffer, nameLen);
 	buffer[nameLen] = '\0';
 
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -1701,15 +1726,16 @@ Volume::ReadSymlink(void* _node, char* buffer, size_t bufferSize,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	void* readBuffer = reply->buffer.GetData();
-	if (reply->bytesRead > (uint32)reply->buffer.GetSize()
-		|| reply->bytesRead > bufferSize) {
+	// A file system returns the link's whole length, even when the buffer is
+	// too small for it.
+	size_t toCopy = min_c(reply->bytesRead, bufferSize);
+	if (toCopy > (uint32)reply->buffer.GetSize())
 		return B_BAD_DATA;
-	}
-	if (reply->bytesRead > 0)
-		memcpy(buffer, readBuffer, reply->bytesRead);
+	if (toCopy > 0)
+		memcpy(buffer, readBuffer, toCopy);
 	*bytesRead = reply->bytesRead;
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -2187,6 +2213,7 @@ Volume::Read(void* _node, void* cookie, off_t pos, void* buffer,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	void* readBuffer = reply->buffer.GetData();
 	if (reply->bytesRead > (uint32)reply->buffer.GetSize()
 		|| reply->bytesRead > bufferSize) {
@@ -2198,7 +2225,6 @@ Volume::Read(void* _node, void* cookie, off_t pos, void* buffer,
 	}
 
 	*bytesRead = reply->bytesRead;
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -2462,6 +2488,7 @@ Volume::ReadDir(void* _node, void* cookie, void* buffer, size_t bufferSize,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	if (reply->count < 0 || reply->count > count)
 		return B_BAD_DATA;
 	if ((int32)bufferSize < reply->buffer.GetSize())
@@ -2480,7 +2507,6 @@ Volume::ReadDir(void* _node, void* cookie, void* buffer, size_t bufferSize,
 			copyBytes = maxBytes;
 		memcpy(buffer, reply->buffer.GetData(), copyBytes);
 	}
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -2651,6 +2677,7 @@ Volume::ReadAttrDir(void* _node, void* cookie, void* buffer,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	if (reply->count < 0 || reply->count > count)
 		return B_BAD_DATA;
 	if ((int32)bufferSize < reply->buffer.GetSize())
@@ -2666,7 +2693,6 @@ Volume::ReadAttrDir(void* _node, void* cookie, void* buffer,
 			copyBytes = maxBytes;
 		memcpy(buffer, reply->buffer.GetData(), copyBytes);
 	}
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -2890,6 +2916,7 @@ Volume::ReadAttr(void* _node, void* cookie, off_t pos,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	void* readBuffer = reply->buffer.GetData();
 	if (reply->bytesRead > (uint32)reply->buffer.GetSize()
 		|| reply->bytesRead > bufferSize) {
@@ -2900,7 +2927,6 @@ Volume::ReadAttr(void* _node, void* cookie, off_t pos,
 		return B_BAD_ADDRESS;
 	}
 	*bytesRead = reply->bytesRead;
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -3251,6 +3277,7 @@ Volume::ReadIndexDir(void* cookie, void* buffer, size_t bufferSize,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	if (reply->count < 0 || reply->count > count)
 		return B_BAD_DATA;
 	if ((int32)bufferSize < reply->buffer.GetSize())
@@ -3266,7 +3293,6 @@ Volume::ReadIndexDir(void* cookie, void* buffer, size_t bufferSize,
 			copyBytes = maxBytes;
 		memcpy(buffer, reply->buffer.GetData(), copyBytes);
 	}
-	_SendReceiptAck(port);
 	return error;
 }
 
@@ -3558,6 +3584,7 @@ Volume::ReadQuery(void* cookie, void* buffer, size_t bufferSize,
 	// process the reply
 	if (reply->error != B_OK)
 		return reply->error;
+	ReceiptAckSender receiptAckSender(this, port);
 	if (reply->count < 0 || reply->count > count)
 		return B_BAD_DATA;
 	if ((int32)bufferSize < reply->buffer.GetSize())
@@ -3573,7 +3600,6 @@ Volume::ReadQuery(void* cookie, void* buffer, size_t bufferSize,
 			copyBytes = maxBytes;
 		memcpy(buffer, reply->buffer.GetData(), copyBytes);
 	}
-	_SendReceiptAck(port);
 	return error;
 }
 
