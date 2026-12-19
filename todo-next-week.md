@@ -77,7 +77,7 @@ See apfs-pr/in-kernel-plan.md.
 - [x] Test the userland driver on the MacBook: it crashed; cause found, fixed.
 - [ ] Test the kernel driver on the MacBook (kit on NEWFATVO, 5 TB drive).
 - [ ] Decide: optional package, or in every image.
-- [ ] Push the newest APFS commits to the personal repository as a backup.
+- [x] Push the newest APFS commits to the personal repository as a backup.
 - [ ] After #1556 is merged: rebase, test against it, 32-bit build, review, PR.
 - [ ] Then replace the old in-kernel driver on `macbook`.
 - [ ] Decide whether the userlandfs and fs_shell fixes go to RenkuOS first.

@@ -34,10 +34,9 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Tip since then: `c4117f02d6`, the pch_spi review fixes, tested on the
     MacBook and the Dell and pushed.
   - APFS work not on `macbook` yet, pushed here as a backup on 2026-12-19 (no
-    PR; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`4a494b51d9`,
-    reference only now) and `apfs-readonly` (`6b02b4d440`, the in-kernel
-    version, the current direction). **Newer commits of both are only on the
-    M1 Mac** (`5dc20ab7f3` and `a39b0777ec`). See "APFS in the kernel".
+    PR; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
+    reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
+    version, the current direction). See "APFS in the kernel".
   - The old local branches `apfs` and `apple-spi-input` were deleted on
     2026-12-02 (everything in them is on `macbook`).
 - Remotes in a working clone:

@@ -10,15 +10,15 @@ our driver has been tested against it (David promised that in a comment on
 #1556), and David says go. On 2026-12-19 #1556 was still open; our branch
 merges with it without conflicts.
 
-## Branches (M1 Mac, /Volumes/Source/apfs-work)
+## Branches
 
-| Branch | Tip on the M1 Mac | In the personal repository |
-|---|---|---|
-| `apfs-readonly`, the one to prepare | `a39b0777ec` | `6b02b4d440` (older) |
-| `apfs-userland`, reference only | `5dc20ab7f3` | `4a494b51d9` (older) |
+Both are in the personal repository, and on the M1 Mac in
+/Volumes/Source/apfs-work (pushed 2026-12-19):
 
-**The newest commits of both exist only on the M1 Mac.** `a39b0777ec` reads
-two more forms of compressed files and looks up names faster; squash it into
+- `apfs-readonly`, tip `a39b0777ec`: the one to prepare.
+- `apfs-userland`, tip `5dc20ab7f3`: reference only.
+
+`a39b0777ec` reads two more forms of compressed files and looks up names faster; squash it into
 the driver commit before a PR.
 
 ## What the MacBook test of the userland version found (2026-12-19)
