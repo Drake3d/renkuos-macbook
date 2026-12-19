@@ -35,8 +35,9 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     MacBook and the Dell and pushed.
     Then `5ee16a0b50` (2026-12-19, pushed): the old APFS driver replaced by
     the reviewed one from `apfs-readonly`, tested on the MacBook. The full
-    image built from it on the M1 Mac (hrev60072+3425, 2026-12-19) works on
-    the MacBook; not tried on the Dell yet.
+    image built from it on the M1 Mac (hrev60072+3425, 2026-12-19) was tested on
+    the MacBook: the user reports that everything works. Not tried on the
+    Dell, which is not available at the moment.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
