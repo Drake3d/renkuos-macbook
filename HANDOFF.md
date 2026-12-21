@@ -1,7 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-20 (MacBook stays on IPv4 until RenkuOS's IPv6 PRs are
-merged; Wi-Fi chip found stuck once; newer RenkuOS merged on the M1 Mac only.
+Last updated 2026-12-21 (RenkuOS main `cc50fe7341` merged and pushed, image
+not yet tested on the MacBook). 2026-12-20: MacBook stays on IPv4 until
+RenkuOS's IPv6 PRs are merged; Wi-Fi chip found stuck once.
 2026-12-19: APFS goes into the tree as a kernel driver; SPI lock
 PR passes CI; nightly repaired; kernel driver tested on the MacBook; sound
 values checked against the datasheets; newest RenkuOS merged, image works on
@@ -56,12 +57,25 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     start-up (see "Updating from RenkuOS main"); do not use it. Not tried
     on the Dell.
     Then RenkuOS `main` `0f9b498c12` was merged on the M1 Mac without
-    conflicts: `86d829f215` (2026-12-20), NOT pushed, because it has not
-    been tested on the MacBook. It brings the IPv6 source address fix
+    conflicts: `86d829f215` (2026-12-20). It brings the IPv6 source address fix
     (RenkuOS/Source#1268) and the OOM killer. Its image (hrev60072+3524,
     built from scratch) passes the QEMU checks: q35 with UEFI reaches the
     Welcome window, an installed copy boots, an IPv4 download works. By
     choice it is not being installed; see open item 12.
+    Then RenkuOS `main` `cc50fe7341` (49 merged PRs) was merged without
+    conflicts or hand edits: `46ae88ba85` (2026-12-21), the tip. Both
+    merges were pushed on 2026-12-21 from another session, before any
+    image with them was tried on the MacBook. The merge commit has no
+    Signed-off-by line (harmless: merges are not offered to RenkuOS).
+    It touches four files we edit too (packages/Haiku, intel_extreme's
+    driver.cpp and mode.cpp, FAT's kernel_interface.cpp); our edits are
+    intact. New from RenkuOS: intel_extreme leaves the screen to another
+    GPU that set up the boot frame buffer (the MacBook has only the
+    Intel one); Raspberry Pi Wi-Fi firmware (arm64 only); IPv6
+    fragment and net_server address-flag fixes (#1661-#1664); large
+    Bluetooth L2CAP changes. A full build from scratch was running on the
+    M1 Mac on 2026-12-21; its image still needs the q35/UEFI check and a
+    MacBook test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -212,7 +226,7 @@ tool aborts with "dyld: Library not loaded", find them with
 
 Done on 2026-11-25 (711 commits), 2026-12-02 (365 commits),
 2026-12-03 (146 commits), 2026-12-18 (1,539 commits),
-2026-12-19 (61 commits) and 2026-12-20 (not pushed yet) by merging
+2026-12-19 (61 commits), 2026-12-20 and 2026-12-21 by merging
 (not rebasing, so pushed history stays):
 
 ```
@@ -656,7 +670,9 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    branch; built, not committed. On the MacBook the phone paired, but
    after a reboot Preferences listed no device; not yet explained (test 5,
    bt-test/check6.sh on the USB drive, was not run, and was lost with the
-   drive). Check RenkuOS's
+   drive). RenkuOS changed L2CAP a lot on 2026-12-21 (merged here in
+   `46ae88ba85`); the shelved patch, #16 in particular, may no longer
+   apply or be needed. Check RenkuOS's
    Bluetooth changes before picking this up again.
 9. GitHub Actions on this repository (2026-11-29): the inherited RenkuOS
    CI is set up and on again. `ci:` commit `796182f59a` builds x86_64 and

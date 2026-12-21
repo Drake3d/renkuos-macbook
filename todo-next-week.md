@@ -71,8 +71,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
       then merge `main`, build from scratch and test with IPv6 on. Until
       then the MacBook stays on IPv4.
-- [ ] Push the merge `86d829f215` (only on the M1 Mac) once an image with
-      it, or with a later merge, works on the MacBook.
+- [x] Merges `86d829f215` and `46ae88ba85` (RenkuOS `cc50fe7341`) pushed
+      2026-12-21.
+- [ ] Image from `46ae88ba85`: q35/UEFI check, then test on the MacBook.
 - [ ] At the next installation: make a completely new backup first, and
       restore from it afterwards.
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
