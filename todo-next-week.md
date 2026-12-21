@@ -73,7 +73,10 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       then the MacBook stays on IPv4.
 - [x] Merges `86d829f215` and `46ae88ba85` (RenkuOS `cc50fe7341`) pushed
       2026-12-21.
-- [ ] Image from `46ae88ba85`: q35/UEFI check, then test on the MacBook.
+- [x] `46ae88ba85` installed on the MacBook with pkgman from the "repo"
+      drive (2026-12-21): restarted fine.
+- [ ] From now on: after each build, publish it to the "repo" drive and
+      update the MacBook with `pkgman update` (HANDOFF.md).
 - [ ] At the next installation: make a completely new backup first, and
       restore from it afterwards.
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).

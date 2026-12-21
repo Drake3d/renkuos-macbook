@@ -1,7 +1,7 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-21 (RenkuOS main `cc50fe7341` merged and pushed, image
-not yet tested on the MacBook). 2026-12-20: MacBook stays on IPv4 until
+Last updated 2026-12-21 (RenkuOS main `cc50fe7341` merged and pushed; the
+MacBook now updates with pkgman from the "repo" drive instead of new ISOs). 2026-12-20: MacBook stays on IPv4 until
 RenkuOS's IPv6 PRs are merged; Wi-Fi chip found stuck once.
 2026-12-19: APFS goes into the tree as a kernel driver; SPI lock
 PR passes CI; nightly repaired; kernel driver tested on the MacBook; sound
@@ -73,9 +73,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     GPU that set up the boot frame buffer (the MacBook has only the
     Intel one); Raspberry Pi Wi-Fi firmware (arm64 only); IPv6
     fragment and net_server address-flag fixes (#1661-#1664); large
-    Bluetooth L2CAP changes. A full build from scratch was running on the
-    M1 Mac on 2026-12-21; its image still needs the q35/UEFI check and a
-    MacBook test.
+    Bluetooth L2CAP changes. Built from scratch on the M1 Mac and
+    installed on the MacBook with `pkgman update` from the "repo" drive
+    (2026-12-21, r1~beta6_hrev60072_3640_g46ae8): it restarted fine. Wi-Fi,
+    sound and the other drivers were not reported on separately.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -755,6 +756,38 @@ again (the test copies are gone with the 2026-11-26 image).
 - codycam-settings-plan.md: shelved plan for CodyCam's settings window.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
+
+## Updating the MacBook without a new ISO (the "repo" drive)
+
+Since 2026-12-21 a USB drive named `repo` (exFAT) holds two local pkgman
+repositories: `renku_local` (the system packages: haiku, haiku_devel, the
+loader and so on; vendor "Haiku Project") and `macbook_local` (apfs,
+apple_spi_input, broadcom_wifi, broadcom_bluetooth, facetimehd; vendor
+RenkuOS). Two, because a repository takes packages of one vendor only.
+The script `renku-repo.sh` and a README.md are on the drive; the drive is
+not in git.
+
+After each image build on the M1 Mac (and the q35/UEFI check):
+
+```
+/Volumes/repo/renku-repo.sh publish
+```
+
+It copies the newest build's packages from generated.x86_64 and rebuilds
+the repository files (only the newest build is kept). `serve` shares the
+drive over HTTP on port 8080 instead; `info` prints the add-repo lines.
+
+On the MacBook, once (drive plugged in): `mountvolume repo`, then
+`pkgman add-repo file:///repo/x86_64/renku_local` and the same for
+`macbook_local` (answer yes to overwrite). After every publish:
+`pkgman update`, check that haiku and the drivers come from the local
+repositories, restart. Done for the first time on 2026-12-21; it worked.
+
+Our packages win over the official Renku repository only while their
+version is higher, which holds as long as RenkuOS `main` is merged in
+regularly. Do not `pkgman hold` the haiku packages while using this: a hold
+blocks these updates too (`pkgman unhold` undoes it). New ISOs are still
+needed for a fresh installation or another machine.
 
 ## The USB drive ("NEW FAT VOL")
 
