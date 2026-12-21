@@ -62,12 +62,20 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] New image from `macbook` at the end of the week if anything
       changed, and install it.
 
-## Waiting or in progress (2026-12-19)
+## Waiting or in progress (2026-12-20)
 
 - [x] Nightly: compiler images rebuilt, and the nightly passes again
       (HANDOFF.md, open item 9).
 - [ ] #1674 SPI lock: all checks pass, waits for an approval. Once merged:
       rebase `pch-spi`, rebuild, ask the user, open SPI part 2.
+- [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
+      then merge `main`, build from scratch and test with IPv6 on. Until
+      then the MacBook stays on IPv4.
+- [ ] Push the merge `86d829f215` (only on the M1 Mac) once an image with
+      it, or with a later merge, works on the MacBook.
+- [ ] At the next installation: make a completely new backup first, and
+      restore from it afterwards.
+- [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
 
 ## APFS driver (kernel driver since 2026-12-19; PR waits for #1556)
 

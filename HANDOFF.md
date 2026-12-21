@@ -1,6 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-19 (APFS goes into the tree as a kernel driver; SPI lock
+Last updated 2026-12-20 (MacBook stays on IPv4 until RenkuOS's IPv6 PRs are
+merged; Wi-Fi chip found stuck once; newer RenkuOS merged on the M1 Mac only.
+2026-12-19: APFS goes into the tree as a kernel driver; SPI lock
 PR passes CI; nightly repaired; kernel driver tested on the MacBook; sound
 values checked against the datasheets; newest RenkuOS merged, image works on
 the MacBook). Read this first when continuing on another
@@ -53,6 +55,13 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     seems to work. An image of the same version built at 08:54 crashes at
     start-up (see "Updating from RenkuOS main"); do not use it. Not tried
     on the Dell.
+    Then RenkuOS `main` `0f9b498c12` was merged on the M1 Mac without
+    conflicts: `86d829f215` (2026-12-20), NOT pushed, because it has not
+    been tested on the MacBook. It brings the IPv6 source address fix
+    (RenkuOS/Source#1268) and the OOM killer. Its image (hrev60072+3524,
+    built from scratch) passes the QEMU checks: q35 with UEFI reaches the
+    Welcome window, an installed copy boots, an IPv4 download works. By
+    choice it is not being installed; see open item 12.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -202,8 +211,8 @@ tool aborts with "dyld: Library not loaded", find them with
 ### Updating from RenkuOS main
 
 Done on 2026-11-25 (711 commits), 2026-12-02 (365 commits),
-2026-12-03 (146 commits), 2026-12-18 (1,539 commits) and
-2026-12-19 (61 commits) by merging
+2026-12-03 (146 commits), 2026-12-18 (1,539 commits),
+2026-12-19 (61 commits) and 2026-12-20 (not pushed yet) by merging
 (not rebasing, so pushed history stays):
 
 ```
@@ -681,6 +690,30 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    checked which. The same image boots there with the pch_spi driver. No
    log was saved, so it is not known whether the Dell has an LPSS SPI
    port enabled.
+
+12. IPv6 on the MacBook (2026-12-20): with IPv6 on, Wi-Fi was slow,
+   HaikuDepot did not load and SoftwareUpdater timed out; with IPv6 off
+   in Network preferences it downloads. Likely cause, not proven on the
+   MacBook: the installed image (hrev60072+3488) sends IPv6 internet
+   traffic from its link-local address. QEMU packet captures show that
+   address with this image and the right one with hrev60072+3524, which
+   has RenkuOS/Source#1268. A real IPv6 download was not tested: the
+   M1 Mac's network has no IPv6. The connection in use also drops out at
+   times, which can look the same.
+   Decision (user): stay on IPv4, which works, and wait until all of
+   RenkuOS's IPv6 PRs are merged; then merge, rebuild from scratch and
+   test with IPv6 on. Open on 2026-12-20: issue #1594 (pkgman does not
+   fall back to IPv4), PRs #1724 (on-link neighbours) and #1462
+   (net_server IPv4 autoconfiguration), all in RenkuOS/Source.
+13. Wi-Fi chip stuck after a session that ended suddenly (2026-12-20):
+   in the next starts brcmfmac logged "chip does not answer (chip ID
+   reads all ones)" and there was no Wi-Fi device. The PCI subsystem ID
+   read 106b:0131 instead of 106b:0170; restarting did not clear it.
+   Wi-Fi came back after the advice to shut down fully (not restart),
+   unplug and wait 30 s, then reset the SMC if needed; which step did it
+   was not recorded. How that session ended is not known either. Idea,
+   not started: have the driver wake or reset the chip and try again
+   instead of giving up.
 
 Done since the merge check list: the input selector and display moves
 work on the merged tree, and the MacBook runs the packaged hda and fat
