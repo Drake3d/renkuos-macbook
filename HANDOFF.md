@@ -1,7 +1,7 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
 Last updated 2026-12-21 (RenkuOS main `4e920a21cf` merged, tested and pushed;
-the repo drive is now FAT32 "REPO"; others' PRs compared again; three small
+the REPO stick is exFAT again after USB trouble; others' PRs compared again; three small
 PRs opened: #1789, #1790, #1791). 2026-12-21: the MacBook updates with pkgman from the repo
 drive instead of new ISOs. 2026-12-20: MacBook stays on IPv4 until
 RenkuOS's IPv6 PRs are merged; Wi-Fi chip found stuck once.
@@ -810,12 +810,28 @@ apple_spi_input, broadcom_wifi, broadcom_bluetooth, facetimehd; vendor
 RenkuOS). Two, because a repository takes packages of one vendor only.
 The script `renku-repo.sh` and a README.md are on the drive; the drive is
 not in git (copies on the M1 Mac in /Volumes/Source/working/repo-drive).
-Since 2026-12-21 it is FAT32, named `REPO` (it was exFAT, named `repo`).
-With exFAT the MacBook's `pkgman update` failed with a checksum error on
-the 40 MB haiku package, although the copy on the drive matched the build
-and a RenkuOS VM read it correctly over USB; the cause is not known, so
-there is nothing to report yet. FAT32 worked at once. publish now checks
-each copy with cmp.
+The stick is a SanDisk 3.2Gen1 (USB 0781:55ab), named `REPO`. Its history
+on 2026-12-21:
+- exFAT (named `repo`): the MacBook's `pkgman update` failed with a
+  checksum error on the 40 MB haiku package, although the copy on the
+  stick matched the build.
+- FAT32: one update worked, then mounting failed most of the time (read-only
+  or read-write), on both USB-C ports. The MacBook's syslog shows USB errors
+  right after the stick is plugged in, before the file system is read:
+  a stall, then USB transaction and check-sum errors, timeouts, failed
+  reads ("could not read block 32 ... Device not ready"). On this Mac two
+  packages had come back cut to 32 KB, and fsck found a bad long-filename
+  entry. The NEW FAT VOL stick (a different SanDisk, 0781:55b1) shows no
+  errors on the same ports. "FAT 1 doesn't match active FAT" in the log is
+  only a warning; the FAT driver mounts anyway.
+- exFAT again: published, checked after a remount (all 19 packages match,
+  fsck clean), then mounted on the MacBook and `pkgman update` worked.
+So the stick or its USB link is suspect, not the format or RenkuOS's FAT
+driver; failures came and went, and one success proves little. If it fails
+again: save the syslog, and use NEW FAT VOL renamed `REPO` instead (the
+MacBook's `file:///REPO/...` paths then stay the same).
+publish checks each copy with cmp, but that reads macOS's cache: to really
+check the stick, unmount and mount it again, then compare.
 
 After each image build on the M1 Mac (and the q35/UEFI check):
 

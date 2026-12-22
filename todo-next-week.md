@@ -75,8 +75,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       2026-12-21.
 - [x] `46ae88ba85` installed on the MacBook with pkgman from the "repo"
       drive (2026-12-21): restarted fine.
-- [x] `247e0ec3f8` (RenkuOS `4e920a21cf`) built, installed from the FAT32
-      REPO drive and pushed (2026-12-21).
+- [x] `247e0ec3f8` (RenkuOS `4e920a21cf`) built, installed from the
+      REPO stick and pushed (2026-12-21).
+- [ ] Watch the REPO stick (exFAT again, USB errors on FAT32; HANDOFF.md,
+      "Updating the MacBook"). If it fails again, switch to NEW FAT VOL.
+- [ ] The Dock test repository (`dock_local`) was lost from REPO in the
+      re-format; publish it again from the Dock session if still needed.
 - [ ] From now on: after each build, publish it to the REPO drive and
       update the MacBook with `pkgman update` (HANDOFF.md).
 - [x] Three small PRs opened 2026-12-21: #1789 (Kaby Lake brightness),
