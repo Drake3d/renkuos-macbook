@@ -2,7 +2,7 @@
 
 Last updated 2026-12-22 (RenkuOS main `d189dfbbeb` merged, tested on the
 MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened, reviewed
-by Coldfirex with no blockers, his kernel test pending; the REPO
+by Coldfirex with no blockers, their kernel test pending; the REPO
 stick re-erased as exFAT after another bad read; if it does not show up,
 unplug, restart, plug it in after start-up). 2026-12-21: RenkuOS main `4e920a21cf` merged, tested and pushed;
 the REPO stick is exFAT again after USB trouble; others' PRs compared again; three small
@@ -415,7 +415,7 @@ and did not show the crash; q35 showed exactly the same one.
        pushing); /renkuos-pr-review: Merge. All 7 checks pass.
        Coldfirex reviewed `face46458a` (2026-12-22, from reading the code):
        "Merge, no blockers"; counts it as a §4 file-system path needing two
-       approvals. He will run it in a kernel (x86_64 VM, x86 gcc2 VM, a
+       approvals. They will run it in a kernel (x86_64 VM, x86 gcc2 VM, a
        laptop; stress runs, checkfs, our damaged root and name cases) and
        post the results there. No reply needed until then.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
