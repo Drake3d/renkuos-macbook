@@ -598,9 +598,10 @@ bfs_get_file_map(fs_volume* _volume, fs_vnode* _node, off_t offset, size_t size,
 			if ((uint64)offset + (uint64)vecs[index].length
 					> (uint64)inode->Size()) {
 				// make sure the extent ends with the last official file
-				// block (without taking any preallocations into account)
-				vecs[index].length = round_up(inode->Size() - offset,
-					volume->BlockSize());
+				// block (without taking any preallocations into account);
+				// the offset does not have to be aligned to a block
+				vecs[index].length = round_up(inode->Size(),
+					volume->BlockSize()) - offset;
 			}
 			*_count = index + 1;
 			return B_OK;
@@ -929,6 +930,11 @@ bfs_write_stat(fs_volume* _volume, fs_vnode* _node, const struct stat* stat,
 
 	bfs_inode& node = inode->Node();
 	bool updateChangeTime = false, updateModificationTime = false;
+
+	// A size change holds the gap lock like a write that grows the file: a
+	// read must not find the new blocks before they are zeroed, and a write
+	// must not land in them before. It comes before the transaction.
+	WriteLocker gapLocker((mask & B_STAT_SIZE) != 0 ? &inode->GapLock() : NULL);
 
 	Transaction transaction(volume, inode->BlockNumber());
 	inode->WriteLockInTransaction(transaction);
@@ -1472,7 +1478,7 @@ bfs_read(fs_volume* _volume, fs_vnode* _node, void* _cookie, off_t pos,
 		return inode->IsDirectory() ? B_IS_A_DIRECTORY : B_BAD_VALUE;
 	}
 
-	return inode->ReadAt(pos, (uint8*)buffer, _length);
+	return inode->ReadFileAt(pos, (uint8*)buffer, _length);
 }
 
 
@@ -1594,7 +1600,13 @@ bfs_free_cookie(fs_volume* _volume, fs_vnode* _node, void* _cookie)
 					inode->WriteLockInTransaction(transaction);
 			}
 		}
-		if (status == B_OK && inode->OldSize() != inode->Size()) {
+
+		// The inode may have been removed after the check above, while we did
+		// not have its lock: Inode::Remove() took it out of the indices then,
+		// so it must not be put back in.
+		bool deleted = inode->IsDeleted();
+
+		if (status == B_OK && !deleted && inode->OldSize() != inode->Size()) {
 			if (inode->InSizeIndex()) {
 				status = index.UpdateSize(transaction, inode);
 				if (status == B_BAD_INDEX)
@@ -1602,7 +1614,7 @@ bfs_free_cookie(fs_volume* _volume, fs_vnode* _node, void* _cookie)
 			}
 			changedSize = true;
 		}
-		if (status == B_OK
+		if (status == B_OK && !deleted
 			&& inode->OldLastModified() != inode->LastModified()) {
 			if (inode->InLastModifiedIndex()) {
 				status = index.UpdateLastModified(transaction, inode,
