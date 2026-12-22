@@ -382,6 +382,13 @@ and did not show the crash; q35 showed exactly the same one.
        posted. Offered as a follow-up, not started: in the same race a
        read-only file opened without O_TRUNC still gets a writable cookie
        (main has this too).
+       Coldfirex re-reviewed `aeb87ec91f`: "Merge, no blockers", and agreed
+       the cookie fix belongs in a follow-up. Its `boot x86_gcc2h` failed
+       only because the CI runner hung 20 minutes installing QEMU and the
+       job was canceled before RenkuOS started (no serial log; the gcc2h
+       build passed). The user's account has read access only, so it can't
+       rerun jobs; a comment asking a maintainer to rerun it was posted
+       2026-12-22. (A duplicate of the earlier reply was deleted.)
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.

@@ -87,6 +87,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       #1790 (PCI ecam headers), #1791 (FAT read-only O_TRUNC panic).
 - [x] Review comments on #1789-#1791 read (Coldfirex: no blockers);
       #1791 got the suggested dosfs_create check, pushed, reply posted.
+- [ ] #1791: waits for a maintainer to rerun `boot x86_gcc2h` (CI runner
+      hung installing QEMU; rerun requested 2026-12-22).
 - [ ] #1789-#1791 wait for approvals; at the next main merge after they
       land, take main's version of them.
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
