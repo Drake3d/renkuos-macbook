@@ -2,7 +2,8 @@
 
 Last updated 2026-12-22 (sound PR #1813 opened for the CS8409, after two
 reviews and fixes, tested on the MacBook; label added by KevinAdams05,
-12akakor's requests done, a bad rewrite caught by Coldfirex and fixed; RenkuOS main `41e3a916cf` merged,
+12akakor's requests done, a bad rewrite caught by Coldfirex and fixed,
+then Coldfirex's review of the clean branch: "Merge, no blockers"; RenkuOS main `41e3a916cf` merged,
 tested and pushed as `7d84a7573f`, with the sound fixes as `b5ba0fe71a`.
 Earlier the same day: RenkuOS main `d189dfbbeb` merged, tested on the
 MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened, reviewed
@@ -488,8 +489,17 @@ and did not show the crash; q35 showed exactly the same one.
          one tested on the MacBook. Reply posted. Lesson: check
          `git diff --stat main` and each commit's size before any force
          push; worktrees share origin/main.
-       - Now waits for Coldfirex's review (offered once the branch was
-         clean), 12akakor's second look, and a write-access approval.
+       - Coldfirex reviewed the clean branch (from reading the code):
+         "Merge (no blockers found; needs an approval)". Optional ideas:
+         copy only the newest buffer (already a follow-up), a comment
+         that the driver assumes one CS8409, and the test tone and state
+         dump only in trace builds. Thank-you posted: the single-codec
+         comment comes with the next change to hda_cs8409.cpp (no push to
+         #1813 for it), and the test tone and dump stay, as they only run
+         with `apple_test_tone` or `apple_debug` and let users send a
+         useful syslog without a special build.
+       - Now waits for a write-access approval; 12akakor's "changes
+         requested" stays on the old commit until they look again.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.

@@ -84,11 +84,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       and pushed (2026-12-22).
 - [x] `40fa57f740` (hda.settings limits) tested (hrev60072_3770) and
       pushed (2026-12-22).
-- [ ] #1813 sound PR: label and checks done; wait for Coldfirex's review,
-      12akakor's second look and a write-access approval.
+- [ ] #1813 sound PR: label, checks and Coldfirex's review ("Merge") done;
+      wait for a write-access approval and 12akakor's second look.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
-      commit as its own PR after a test on the Dell.
+      commit as its own PR after a test on the Dell, and a comment that
+      the driver assumes one CS8409 (promised to Coldfirex).
 - [ ] Watch the REPO stick (erased again as exFAT 2026-12-22, twice, after
       bad reads on the MacBook; if it does not show up, unplug, restart, plug in after
       start-up).
