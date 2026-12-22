@@ -1,8 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-22 (RenkuOS main `4e920a21cf` merged, tested and pushed;
+Last updated 2026-12-21 (RenkuOS main `4e920a21cf` merged, tested and pushed;
 the repo drive is now FAT32 "REPO"; others' PRs compared again; three small
-PRs reviewed). 2026-12-21: the MacBook updates with pkgman from the repo
+PRs opened: #1789, #1790, #1791). 2026-12-21: the MacBook updates with pkgman from the repo
 drive instead of new ISOs. 2026-12-20: MacBook stays on IPv4 until
 RenkuOS's IPv6 PRs are merged; Wi-Fi chip found stuck once.
 2026-12-19: APFS goes into the tree as a kernel driver; SPI lock
@@ -82,7 +82,7 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Then RenkuOS `main` `4e920a21cf` (7 merged PRs: route mask overflow,
     IPv4 multicast interface, Bluetooth SDP bounds, USB on 32-bit ARM,
     Deskbar and libbe fixes, contributor notes; none touches our files)
-    was merged without conflicts: `247e0ec3f8` (2026-12-22), the tip.
+    was merged without conflicts: `247e0ec3f8` (2026-12-21), the tip.
     Built from scratch (hrev60072+3662), q35/UEFI check passed, installed
     on the MacBook with pkgman from the FAT32 repo drive: it restarted
     fine. Pushed after that test.
@@ -357,23 +357,27 @@ and did not show the crash; q35 showed exactly the same one.
     capacity in _BIF/_BIX instead); is_battery() does not know
     "MSHW0146", which acpi_battery also binds; a comment says presence
     can change, but `absent` is never cleared (DruSatori).
-  - Three small PRs that could go now (reviewed 2026-12-22 by Kevin's
-    reviewer, no blockers; not opened):
-    1. intel_extreme: Kaby Lake ULT GT3 (0x5926, 0x5927) as KBYM
-       (`520b738871`). Drop the `period == 0` guard (#1438 has it); the
-       message must not say "only the brightness hooks change" (without
-       VBT child devices DDI A becomes the internal panel and the
-       preferred mode falls back to the VBT) nor "laptop-only" (NUC7 boxes
-       use these parts); 0x5927 untested.
-    2. pci/x86 Jamfile header tracking (`74f3780917`): ready. Say that CI
-       builds from scratch and cannot show it; give the touch-header check.
-    3. FAT O_TRUNC on a read-only volume: new commit with only the
-       `dosfs_open` hunk (the mkdir half is in main as d213889ecb); drop the
-       redundant MNT_RDONLY test; reproduce the panic on a read-only mount
-       before and after (not done yet).
-  - Order for what follows: SPI part 2 once #1674 merges; the FAT
-    read-only fix (the O_TRUNC check in `dosfs_open`, 11 lines, from
-    `c680fd5d2a`; RenkuOS has its own fix for the mkdir panic); SPI
+  - Three small PRs, opened 2026-12-21 from the fork `Drake3d/Source`
+    (worktree /Volumes/Source/pr-small; each one commit on main
+    `4e920a21cf`; Kevin's reviewer and /renkuos-pr-review: no blockers):
+    1. #1789 `pr/intel-kbl-gt3-mobile` (`e47eda2f06`): 0x5926/0x5927 as
+       KBYM. The `period == 0` guard was left out because #1438 has it;
+       the PR says so. 0x5927 untested.
+    2. #1790 `pr/pci-x86-ecam-headers` (`768976fe28`): ecam header
+       tracking. Checked both ways: without it a touched
+       ECAMPCIController.h rebuilds neither ECAM object, with it both.
+    3. #1791 `pr/fat-read-only-truncate` (`7171d2cced`): only the
+       `dosfs_open` hunk (the mkdir half is in main as d213889ecb).
+       Reproduced in QEMU: main's driver panics (msdosfs_fat.c:413) on
+       `cp` onto a file of a `mount -ro` FAT32 volume; the fixed one
+       answers "Read-only file system" and the file is unchanged.
+    #1790 and #1791 are high-risk paths (§4: busses and Jam, a file system
+    write path), where REVIEW.md asks for a second approval. Each needs an
+    approval from a write-access account. Don't push to these branches
+    without the user's yes: a push cancels approvals. `macbook` still has
+    the older versions of these commits; at the merge after they land,
+    take main's version.
+  - Order for what follows: SPI part 2 once #1674 merges; SPI
     part 3 once part 2 merges and RenkuOS answers the user's question
     about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
     is no: split part 3 into 3a keyboard and driver core (~1,750) and 3b
@@ -412,9 +416,9 @@ and did not show the crash; q35 showed exactly the same one.
   /boot/system/packages and reboots) and sends the syslog via the FAT
   USB drive ("NEW FAT VOL"). Read it with `grep -a` (binary bytes).
 
-## Other people's PRs (checked 2026-12-18, all 329 open ones; again 2026-12-22, 344)
+## Other people's PRs (checked 2026-12-18, all 329 open ones; again 2026-12-21, 344)
 
-New on 2026-12-22, comparing changed lines, not only files:
+New on 2026-12-21, comparing changed lines, not only files:
 - #1438 (ltouati) adds the same `period == 0` guard in
   `intel_get_brightness()` as our Kaby Lake commit, on the same lines
   (returns B_UNSUPPORTED). Our brightness PR should leave the guard out.
@@ -806,7 +810,7 @@ apple_spi_input, broadcom_wifi, broadcom_bluetooth, facetimehd; vendor
 RenkuOS). Two, because a repository takes packages of one vendor only.
 The script `renku-repo.sh` and a README.md are on the drive; the drive is
 not in git (copies on the M1 Mac in /Volumes/Source/working/repo-drive).
-Since 2026-12-22 it is FAT32, named `REPO` (it was exFAT, named `repo`).
+Since 2026-12-21 it is FAT32, named `REPO` (it was exFAT, named `repo`).
 With exFAT the MacBook's `pkgman update` failed with a checksum error on
 the 40 MB haiku package, although the copy on the drive matched the build
 and a RenkuOS VM read it correctly over USB; the cause is not known, so

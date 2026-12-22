@@ -76,11 +76,13 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] `46ae88ba85` installed on the MacBook with pkgman from the "repo"
       drive (2026-12-21): restarted fine.
 - [x] `247e0ec3f8` (RenkuOS `4e920a21cf`) built, installed from the FAT32
-      REPO drive and pushed (2026-12-22).
+      REPO drive and pushed (2026-12-21).
 - [ ] From now on: after each build, publish it to the REPO drive and
       update the MacBook with `pkgman update` (HANDOFF.md).
-- [ ] Three small PRs (HANDOFF.md, "Three small PRs"): make the review
-      fixes, reproduce the FAT panic, then open them on the user's go.
+- [x] Three small PRs opened 2026-12-21: #1789 (Kaby Lake brightness),
+      #1790 (PCI ecam headers), #1791 (FAT read-only O_TRUNC panic).
+- [ ] Follow #1789-#1791: answer review comments (ask the user before
+      any push), and at the next main merge take main's version of them.
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being
       built in its own repository (Drake3d/renku-backup).
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
