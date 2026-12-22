@@ -106,9 +106,11 @@ static const struct {
 
 // The volume the amplifiers run at by default: 0x40 is 0 dB and each step up
 // is 0.375 dB quieter, so 0x60 is -12 dB; macOS uses 0x48, -3 dB [D].
-// "apple_amp_volume <value>" in the hda.settings driver settings changes it.
+// "apple_amp_volume <value>" in the hda.settings driver settings changes it,
+// from kLoudestAmplifierVolume to 0xff: louder could damage the speakers.
 // Haiku's mixer volume applies on top.
 static const uint8 kDefaultAmplifierVolume = 0x60;
+static const uint8 kLoudestAmplifierVolume = 0x48;
 static uint8 sAmplifierVolume = kDefaultAmplifierVolume;
 
 // The second speaker pair's converter takes channels 2 and 3 of the four
@@ -180,8 +182,8 @@ static uint8 sMicGain = kDefaultMicGain;
 #define CS42L83_MIXER_CHB_VOL		0x2303
 
 // Headphone volume, as attenuation in dB of the CS42L83 mixer (0 is
-// 0 dB, 63 mutes) [L]. "apple_headphone_volume <dB>" in hda.settings
-// changes it.
+// 0 dB, 63 mutes) [L]. "apple_headphone_volume <dB>", from 0 to 63, in
+// hda.settings changes it.
 static const uint8 kDefaultHeadphoneAttenuation = 12;
 static uint8 sHeadphoneAttenuation = kDefaultHeadphoneAttenuation;
 
@@ -1095,6 +1097,31 @@ select_output(hda_codec* codec, hda_stream* stream, output_type output)
 }
 
 
+/*!	Reads a number from the driver settings. Returns false, and leaves
+	\a _value alone, if the setting is missing, is not a number, or is
+	outside \a minimum to \a maximum.
+*/
+static bool
+get_number_setting(void* settings, const char* name, uint32 minimum,
+	uint32 maximum, uint32* _value)
+{
+	const char* text = get_driver_parameter(settings, name, NULL, NULL);
+	if (text == NULL)
+		return false;
+
+	char* end;
+	unsigned long value = strtoul(text, &end, 0);
+	if (end == text || *end != '\0' || value < minimum || value > maximum) {
+		ERROR("hda.settings: %s \"%s\" is not a number from %" B_PRIu32
+			" to %" B_PRIu32 ", ignored\n", name, text, minimum, maximum);
+		return false;
+	}
+
+	*_value = value;
+	return true;
+}
+
+
 //	#pragma mark - public
 
 
@@ -1109,24 +1136,23 @@ hda_cs8409_init(hda_codec* codec)
 
 	void* settings = load_driver_settings("hda.settings");
 	if (settings != NULL) {
-		const char* value = get_driver_parameter(settings, "apple_amp_volume",
-			NULL, NULL);
-		if (value != NULL)
-			sAmplifierVolume = strtoul(value, NULL, 0) & 0xff;
+		uint32 value;
+		if (get_number_setting(settings, "apple_amp_volume",
+				kLoudestAmplifierVolume, 0xff, &value)) {
+			sAmplifierVolume = value;
+		}
 		sTestTone = get_driver_boolean_parameter(settings, "apple_test_tone",
 			false, true);
 		sDebug = get_driver_boolean_parameter(settings, "apple_debug", false,
 			true);
-		value = get_driver_parameter(settings, "apple_headphone_volume", NULL,
-			NULL);
-		if (value != NULL)
-			sHeadphoneAttenuation = min_c(strtoul(value, NULL, 0), 63);
-		value = get_driver_parameter(settings, "apple_mic_boost", NULL, NULL);
-		if (value != NULL)
-			sMicBoost = min_c(strtoul(value, NULL, 0), 20) / 10 * 10;
-		value = get_driver_parameter(settings, "apple_mic_gain", NULL, NULL);
-		if (value != NULL)
-			sMicGain = min_c(strtoul(value, NULL, 0), 60);
+		if (get_number_setting(settings, "apple_headphone_volume", 0, 63,
+				&value)) {
+			sHeadphoneAttenuation = value;
+		}
+		if (get_number_setting(settings, "apple_mic_boost", 0, 20, &value))
+			sMicBoost = value / 10 * 10;
+		if (get_number_setting(settings, "apple_mic_gain", 0, 60, &value))
+			sMicGain = value;
 		unload_driver_settings(settings);
 	}
 	TRACE("amplifier volume 0x%02x, headphones -%u dB, microphone +%u dB"
@@ -1289,9 +1315,12 @@ hda_cs8409_playback_running(hda_audio_group* audioGroup)
 	if (sHeadphoneCodec && ++sJackExchanges >= kJackCheckEveryExchanges) {
 		sJackExchanges = 0;
 		MutexLocker locker(sLock);
-		// A failed read says nothing about the jack: keep the output.
+		// A stop that came in while waiting for the lock has switched the
+		// output off: leave it so. A failed read says nothing about the
+		// jack: keep the output.
 		bool present;
-		if (check_headphones(codec, &present) == B_OK) {
+		if (sOutput != OUTPUT_NONE
+			&& check_headphones(codec, &present) == B_OK) {
 			output_type wanted
 				= present ? OUTPUT_HEADPHONES : OUTPUT_SPEAKERS;
 			if (present == sLastJackReading && wanted != sOutput) {
