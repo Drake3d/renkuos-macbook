@@ -95,8 +95,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] #1789-#1791 wait for approvals; at the next main merge after they
       land, take main's version of them.
 - [ ] #1802 BFS small data follow-up (opened 2026-12-22): CI green,
-      Coldfirex: no blockers; wait for their kernel test results and
-      approvals (two, as a §4 path).
+      Coldfirex: no blockers, and their kernel tests (two VMs, a laptop,
+      stress runs) all pass; waits for approvals (two, as a §4 path).
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being

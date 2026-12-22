@@ -2,7 +2,8 @@
 
 Last updated 2026-12-22 (RenkuOS main `d189dfbbeb` merged, tested on the
 MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened, reviewed
-by Coldfirex with no blockers, their kernel test pending; the REPO
+by Coldfirex with no blockers and tested by them in a kernel on two VMs and
+a laptop, all passing; the REPO
 stick re-erased as exFAT after another bad read; if it does not show up,
 unplug, restart, plug it in after start-up). 2026-12-21: RenkuOS main `4e920a21cf` merged, tested and pushed;
 the REPO stick is exFAT again after USB trouble; others' PRs compared again; three small
@@ -417,7 +418,15 @@ and did not show the crash; q35 showed exactly the same one.
        "Merge, no blockers"; counts it as a §4 file-system path needing two
        approvals. They will run it in a kernel (x86_64 VM, x86 gcc2 VM, a
        laptop; stress runs, checkfs, our damaged root and name cases) and
-       post the results there. No reply needed until then.
+       post the results there.
+       Results posted the same day: in a running kernel on an x86_64 VM, a
+       32-bit gcc2 VM and a Dell XPS 15 9560, all three cases behave as
+       intended (main mounts the damaged root, reads the name as "victimX",
+       and reads past the inode; with the PR the root is refused and both
+       names are treated as missing and restored by checkfs). stress-ng
+       soak (filerace, dir, rename, dentry, metamix, hdd, 2 min each): 0
+       failures, checkfs clean, no panics. Thank-you reply posted. Now it
+       only waits for approvals from write-access accounts.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
