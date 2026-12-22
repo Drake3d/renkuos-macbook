@@ -75,10 +75,14 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       2026-12-21.
 - [x] `46ae88ba85` installed on the MacBook with pkgman from the "repo"
       drive (2026-12-21): restarted fine.
-- [ ] From now on: after each build, publish it to the "repo" drive and
+- [x] `247e0ec3f8` (RenkuOS `4e920a21cf`) built, installed from the FAT32
+      REPO drive and pushed (2026-12-22).
+- [ ] From now on: after each build, publish it to the REPO drive and
       update the MacBook with `pkgman update` (HANDOFF.md).
-- [ ] At the next installation: make a completely new backup first, and
-      restore from it afterwards.
+- [ ] Three small PRs (HANDOFF.md, "Three small PRs"): make the review
+      fixes, reproduce the FAT panic, then open them on the user's go.
+- [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being
+      built in its own repository (Drake3d/renku-backup).
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
 
 ## APFS driver (kernel driver since 2026-12-19; PR waits for #1556)

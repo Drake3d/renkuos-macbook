@@ -1,7 +1,9 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-21 (RenkuOS main `cc50fe7341` merged and pushed; the
-MacBook now updates with pkgman from the "repo" drive instead of new ISOs). 2026-12-20: MacBook stays on IPv4 until
+Last updated 2026-12-22 (RenkuOS main `4e920a21cf` merged, tested and pushed;
+the repo drive is now FAT32 "REPO"; others' PRs compared again; three small
+PRs reviewed). 2026-12-21: the MacBook updates with pkgman from the repo
+drive instead of new ISOs. 2026-12-20: MacBook stays on IPv4 until
 RenkuOS's IPv6 PRs are merged; Wi-Fi chip found stuck once.
 2026-12-19: APFS goes into the tree as a kernel driver; SPI lock
 PR passes CI; nightly repaired; kernel driver tested on the MacBook; sound
@@ -63,7 +65,7 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Welcome window, an installed copy boots, an IPv4 download works. By
     choice it is not being installed; see open item 12.
     Then RenkuOS `main` `cc50fe7341` (49 merged PRs) was merged without
-    conflicts or hand edits: `46ae88ba85` (2026-12-21), the tip. Both
+    conflicts or hand edits: `46ae88ba85` (2026-12-21). Both
     merges were pushed on 2026-12-21 from another session, before any
     image with them was tried on the MacBook. The merge commit has no
     Signed-off-by line (harmless: merges are not offered to RenkuOS).
@@ -77,6 +79,13 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     installed on the MacBook with `pkgman update` from the "repo" drive
     (2026-12-21, r1~beta6_hrev60072_3640_g46ae8): it restarted fine. Wi-Fi,
     sound and the other drivers were not reported on separately.
+    Then RenkuOS `main` `4e920a21cf` (7 merged PRs: route mask overflow,
+    IPv4 multicast interface, Bluetooth SDP bounds, USB on 32-bit ARM,
+    Deskbar and libbe fixes, contributor notes; none touches our files)
+    was merged without conflicts: `247e0ec3f8` (2026-12-22), the tip.
+    Built from scratch (hrev60072+3662), q35/UEFI check passed, installed
+    on the MacBook with pkgman from the FAT32 repo drive: it restarted
+    fine. Pushed after that test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -348,6 +357,20 @@ and did not show the crash; q35 showed exactly the same one.
     capacity in _BIF/_BIX instead); is_battery() does not know
     "MSHW0146", which acpi_battery also binds; a comment says presence
     can change, but `absent` is never cleared (DruSatori).
+  - Three small PRs that could go now (reviewed 2026-12-22 by Kevin's
+    reviewer, no blockers; not opened):
+    1. intel_extreme: Kaby Lake ULT GT3 (0x5926, 0x5927) as KBYM
+       (`520b738871`). Drop the `period == 0` guard (#1438 has it); the
+       message must not say "only the brightness hooks change" (without
+       VBT child devices DDI A becomes the internal panel and the
+       preferred mode falls back to the VBT) nor "laptop-only" (NUC7 boxes
+       use these parts); 0x5927 untested.
+    2. pci/x86 Jamfile header tracking (`74f3780917`): ready. Say that CI
+       builds from scratch and cannot show it; give the touch-header check.
+    3. FAT O_TRUNC on a read-only volume: new commit with only the
+       `dosfs_open` hunk (the mkdir half is in main as d213889ecb); drop the
+       redundant MNT_RDONLY test; reproduce the panic on a read-only mount
+       before and after (not done yet).
   - Order for what follows: SPI part 2 once #1674 merges; the FAT
     read-only fix (the O_TRUNC check in `dosfs_open`, 11 lines, from
     `c680fd5d2a`; RenkuOS has its own fix for the mkdir panic); SPI
@@ -389,7 +412,24 @@ and did not show the crash; q35 showed exactly the same one.
   /boot/system/packages and reboots) and sends the syslog via the FAT
   USB drive ("NEW FAT VOL"). Read it with `grep -a` (binary bytes).
 
-## Other people's PRs (checked 2026-12-18, all 329 open ones)
+## Other people's PRs (checked 2026-12-18, all 329 open ones; again 2026-12-22, 344)
+
+New on 2026-12-22, comparing changed lines, not only files:
+- #1438 (ltouati) adds the same `period == 0` guard in
+  `intel_get_brightness()` as our Kaby Lake commit, on the same lines
+  (returns B_UNSUPPORTED). Our brightness PR should leave the guard out.
+- #1785 (felipedbene, digital-only HDA function groups) edits
+  `hda_codec.cpp` next to our CS8409 hooks in
+  `hda_audio_group_get_widgets()` and `hda_codec_new()`: a small textual
+  conflict if both land, no clash in what they do.
+- #1689/#1690 (touchpad, MouseInputDevice.cpp) and #977/#1772 (FAT
+  kernel_interface.cpp) touch other parts of the same files: no conflict.
+- Related to parked work: #1660 suspend to idle (camera and Wi-Fi sleep),
+  #1777/#1778 Bluetooth A2DP audio, #1002/#1005-#1007 Bluetooth server
+  rework.
+- Many PRs (Tegra 2/AC100 and others) add lines to shared Jamfiles and
+  build/jam/packages/Haiku only: one-line conflicts at most.
+
 
 Most of the overlap is with ltouati, who works on the same Mac hardware.
 Nobody else has an SPI keyboard or trackpad PR.
@@ -757,28 +797,34 @@ again (the test copies are gone with the 2026-11-26 image).
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
-## Updating the MacBook without a new ISO (the "repo" drive)
+## Updating the MacBook without a new ISO (the "REPO" drive)
 
-Since 2026-12-21 a USB drive named `repo` (exFAT) holds two local pkgman
+Since 2026-12-21 a USB drive holds two local pkgman
 repositories: `renku_local` (the system packages: haiku, haiku_devel, the
 loader and so on; vendor "Haiku Project") and `macbook_local` (apfs,
 apple_spi_input, broadcom_wifi, broadcom_bluetooth, facetimehd; vendor
 RenkuOS). Two, because a repository takes packages of one vendor only.
 The script `renku-repo.sh` and a README.md are on the drive; the drive is
-not in git.
+not in git (copies on the M1 Mac in /Volumes/Source/working/repo-drive).
+Since 2026-12-22 it is FAT32, named `REPO` (it was exFAT, named `repo`).
+With exFAT the MacBook's `pkgman update` failed with a checksum error on
+the 40 MB haiku package, although the copy on the drive matched the build
+and a RenkuOS VM read it correctly over USB; the cause is not known, so
+there is nothing to report yet. FAT32 worked at once. publish now checks
+each copy with cmp.
 
 After each image build on the M1 Mac (and the q35/UEFI check):
 
 ```
-/Volumes/repo/renku-repo.sh publish
+/Volumes/REPO/renku-repo.sh publish
 ```
 
 It copies the newest build's packages from generated.x86_64 and rebuilds
 the repository files (only the newest build is kept). `serve` shares the
 drive over HTTP on port 8080 instead; `info` prints the add-repo lines.
 
-On the MacBook, once (drive plugged in): `mountvolume repo`, then
-`pkgman add-repo file:///repo/x86_64/renku_local` and the same for
+On the MacBook, once (drive plugged in): `mountvolume REPO`, then
+`pkgman add-repo file:///REPO/x86_64/renku_local` and the same for
 `macbook_local` (answer yes to overwrite). After every publish:
 `pkgman update`, check that haiku and the drivers come from the local
 repositories, restart. Done for the first time on 2026-12-21; it worked.
