@@ -339,6 +339,14 @@ bfs_get_vnode(fs_volume* _volume, ino_t id, fs_vnode* _node, int* _type,
 		return status;
 	}
 
+	// The inode's block_run is used for its block from now on (to free it,
+	// and by the file system walkers to get it again), so it must name the
+	// block it was read from.
+	if (node->inode_num != volume->ToBlockRun(id)) {
+		FATAL(("inode at %" B_PRIdINO " has another block_run!\n", id));
+		return B_BAD_DATA;
+	}
+
 	Inode* inode = new(std::nothrow) Inode(volume, id);
 	if (inode == NULL)
 		return B_NO_MEMORY;
@@ -366,7 +374,9 @@ bfs_put_vnode(fs_volume* _volume, fs_vnode* _node, bool reenter)
 
 	// since a directory's size can be changed without having it opened,
 	// we need to take care about their preallocated blocks here
-	if (!volume->IsReadOnly() && !volume->IsCheckingThread()
+	// While checkfs runs, leave them to the next time: it holds the journal we
+	// would wait for, and it may wait for this (busy) vnode itself.
+	if (!volume->IsReadOnly() && volume->CheckVisitor() == NULL
 		&& inode->NeedsTrimming()) {
 		Transaction transaction(volume, inode->BlockNumber());
 
@@ -720,6 +730,7 @@ bfs_ioctl(fs_volume* _volume, fs_vnode* _node, void* _cookie, uint32 cmd,
 
 			if (user_memcpy(&checker->Control(), buffer,
 					sizeof(check_control)) != B_OK) {
+				volume->DeleteCheckVisitor();
 				return B_BAD_ADDRESS;
 			}
 
@@ -727,7 +738,8 @@ bfs_ioctl(fs_volume* _volume, fs_vnode* _node, void* _cookie, uint32 cmd,
 			if (status == B_OK) {
 				file_cookie* cookie = (file_cookie*)_cookie;
 				cookie->open_mode |= BFS_OPEN_MODE_CHECKING;
-			}
+			} else
+				volume->DeleteCheckVisitor();
 
 			return status;
 		}
@@ -1056,6 +1068,8 @@ bfs_create(fs_volume* _volume, fs_vnode* _directory, const char* name,
 	bool created;
 	status_t status = Inode::Create(transaction, directory, name,
 		S_FILE | (mode & S_IUMSK), openMode, 0, &created, _vnodeID, &inode);
+	bool haveVnode = status == B_OK;
+		// the reference goes to the caller only if we succeed
 
 	// Disable the file cache, if requested?
 	if (status == B_OK && (openMode & O_NOCACHE) != 0
@@ -1079,6 +1093,8 @@ bfs_create(fs_volume* _volume, fs_vnode* _directory, const char* name,
 	} else {
 		entry_cache_remove(volume->ID(), directory->ID(), name);
 		delete cookie;
+		if (haveVnode)
+			put_vnode(volume->FSVolume(), *_vnodeID);
 	}
 
 	return status;
@@ -2136,8 +2152,11 @@ bfs_create_special_node(fs_volume* _volume, fs_vnode* _directory,
 		status = transaction.Done();
 		if (status == B_OK)
 			notify_entry_created(volume->ID(), directory->ID(), name, id);
-		else
+		else {
 			entry_cache_remove(volume->ID(), directory->ID(), name);
+			put_vnode(volume->FSVolume(), id);
+				// the reference goes to the caller only if we succeed
+		}
 	}
 
 	return status;
