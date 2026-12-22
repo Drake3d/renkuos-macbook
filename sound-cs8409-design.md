@@ -230,8 +230,11 @@ compared with the names and comments in Cirrus's Linux driver.
 - Try the headphones without 0x107e, 0x1b08, 0x2102 and the PLL, each alone.
 - No crossover or equalizer for the two speaker pairs; 44.1 kHz only.
 - Only the MacBookPro14,1 (106b:3300). Sleep needs system suspend (#7).
-- Before a RenkuOS PR: say openly which values come from the trace alone, and
-  about 1,240 lines need a splitting plan or the size label.
+- RenkuOS PR #1813 opened 2026-12-22 (branch `pr/hda-cs8409`): the values
+  that come from the trace alone are listed in it, and it asks for the
+  `oversize-approved` label. The review fixes (verb lock, stop on close,
+  format check, no write-back of failed reads) are on `macbook` as
+  `b5ba0fe71a`.
 
 Test kit: working/sound-test on the M1 Mac and sound-test/ on the USB drive
 (install.sh, collect.sh, uninstall.sh, clicks.wav).

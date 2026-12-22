@@ -1,6 +1,9 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-22 (RenkuOS main `d189dfbbeb` merged, tested on the
+Last updated 2026-12-22 (sound PR #1813 opened for the CS8409, after two
+reviews and fixes, tested on the MacBook; RenkuOS main `41e3a916cf` merged,
+tested and pushed as `7d84a7573f`, with the sound fixes as `b5ba0fe71a`.
+Earlier the same day: RenkuOS main `d189dfbbeb` merged, tested on the
 MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened, reviewed
 by Coldfirex with no blockers and tested by them in a kernel on two VMs and
 a laptop, all passing; the REPO
@@ -98,6 +101,15 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     tip. Built from scratch, q35/UEFI check passed, installed on the
     MacBook with pkgman (hrev60072_3725) from the REPO stick: it restarted
     fine. Committed and pushed after that test.
+    Then RenkuOS `main` `41e3a916cf` (16 merged PRs: BFS fixes, the page
+    writer, suspend to idle #1660, EHCI, SCSI LUNs, an rld race, EFI DTB,
+    HaikuDepot, CharacterMap, DriveSetup; none touches our files) was
+    merged without conflicts: `7d84a7573f` (2026-12-22). On top of it
+    `b5ba0fe71a`, the sound fixes from the PR review (below), the tip.
+    Built from scratch, q35/UEFI check passed with and without an emulated
+    HDA sound card, installed on the MacBook with pkgman (hrev60072_3769):
+    speakers, headphones in and out while playing, volume changes
+    meanwhile and SoundRecorder all work. Pushed after that test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -400,7 +412,7 @@ and did not show the crash; q35 showed exactly the same one.
        job was canceled before RenkuOS started (no serial log; the gcc2h
        build passed). The user's account has read access only, so it can't
        rerun jobs; a comment asking a maintainer to rerun it was posted
-       2026-12-22. (A duplicate of the earlier reply was deleted.)
+       2026-12-22. By that evening all its checks showed as passed. (A duplicate of the earlier reply was deleted.)
     4. #1802 `pr/bfs-small-data-followup` (opened 2026-12-22 on main
        `d189dfbbeb`, head `face46458a`, 128 lines): the BFS follow-up
        Coldfirex asked for on #1500. Two commits: Inode::Name() treats a
@@ -427,6 +439,27 @@ and did not show the crash; q35 showed exactly the same one.
        soak (filerace, dir, rename, dentry, metamix, hdd, 2 min each): 0
        failures, checkfs clean, no panics. Thank-you reply posted. Now it
        only waits for approvals from write-access accounts.
+    5. #1813 `pr/hda-cs8409` (opened 2026-12-22 on main `41e3a916cf`,
+       worktree /Volumes/Source/pr-sound, 1,444 lines): the CS8409 sound.
+       Two commits: `9cc0d55cfe` "hda: send one set of verbs at a time"
+       (a per-controller mutex in hda_send_verbs(); it helps every HDA
+       machine) and `c6bffc1805`, the driver. Kevin's reviewer, first pass:
+       no blockers but three fixes, all made: the lock; closing the device
+       now stops the amplifiers; only 24 bit, 44.1 kHz and at most four
+       playback channels are accepted. Also: a value that cannot be read is
+       never written back as 0 (it could clear the PLL enable), and a
+       failed jack read keeps the output. Second pass: no blockers, one
+       missed spot fixed. In the PR only a few log lines stay on (chips
+       found, speaker/headphone switch, errors), as in the newer RenkuOS
+       audio drivers; `macbook` keeps all of them on (`TRACE_CS8409`).
+       Hardware in the PR: controller `8086:9d71` (PCI subsystem
+       `8086:7270`), codec `1013:8409` subsystem `106b:3300`, from the
+       syslog. The policy check fails only on the 1,000-line cap: a
+       maintainer has to add the `oversize-approved` label (the user says
+       drivers get it). The description lists which values come only from
+       the macOS trace; a maintainer may compare the set-up code with the
+       GPL sources. #1785 (felipedbene) will conflict a little in
+       hda_codec.cpp. /renkuos-pr-review: no code blockers.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -721,13 +754,18 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    look like the Camera prefs needs a CodyCam change, shelved by choice
    (codycam-settings-plan.md).
    Issue: [#6](https://github.com/Drake3d/renkuos-macbook/issues/6).
-3. Camera: sleep and wake (needs system suspend, which RenkuOS lacks).
+3. Camera: sleep and wake (needs system suspend). RenkuOS merged suspend
+   to idle (#1660) on 2026-12-22; it is in `macbook` since `7d84a7573f`,
+   not tried on the MacBook yet.
    Issue: [#7](https://github.com/Drake3d/renkuos-macbook/issues/7).
 4. Speakers sometimes silent until a reboot (seen once): on recurrence,
    try Media preferences > Restart media services and save the syslog.
    Cause unknown. The amplifiers recover from their own faults without
    limit, so a set-up write that failed is the likelier cause; the driver
-   logs a timeout ("timed out") but does not try again.
+   logs a timeout ("timed out") but does not try again. Since `b5ba0fe71a`
+   (2026-12-22) codec commands from two threads can no longer collide (a
+   collision could silence the speakers until playback restarted), and a
+   failed read is no longer written back as 0, so this may be fixed.
    The MacBook runs the packaged hda again (2026-12-19). After a
    reinstall that keeps the partition, /boot/system/settings/packages from
    a driver test survives while the test driver does not: the packaged hda

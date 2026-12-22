@@ -79,6 +79,11 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       REPO stick and pushed (2026-12-21).
 - [x] `8214c9ed4f` (RenkuOS `d189dfbbeb`) built, installed from the REPO
       stick and pushed (2026-12-22).
+- [x] `7d84a7573f` (RenkuOS `41e3a916cf`) and the sound fixes `b5ba0fe71a`
+      built, installed from the REPO stick (hrev60072_3769), sound tested
+      and pushed (2026-12-22).
+- [ ] #1813 sound PR: wait for the `oversize-approved` label, the builds
+      and an approval.
 - [ ] Watch the REPO stick (erased again as exFAT 2026-12-22 after another
       bad read; if it does not show up, unplug, restart, plug in after
       start-up).
@@ -123,7 +128,9 @@ See apfs-pr/in-kernel-plan.md.
 ## Sound (see sound-cs8409-design.md, sections 9 and 10)
 
 - [x] Check the driver's values against the datasheets; test on the MacBook.
-- [ ] Retry failed set-up and log amplifier faults (#8).
+- [x] Sound PR #1813 opened (2026-12-22), with the review fixes.
+- [ ] Retry failed set-up and log amplifier faults (#8); the verb lock may
+      already have fixed it.
 - [ ] Headphones without the undocumented registers and the PLL.
 - [ ] Amplifiers off after a long silence.
 - [ ] Headset microphone.
