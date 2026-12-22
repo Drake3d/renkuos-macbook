@@ -82,10 +82,15 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] `7d84a7573f` (RenkuOS `41e3a916cf`) and the sound fixes `b5ba0fe71a`
       built, installed from the REPO stick (hrev60072_3769), sound tested
       and pushed (2026-12-22).
-- [ ] #1813 sound PR: wait for the `oversize-approved` label, the builds
-      and an approval.
-- [ ] Watch the REPO stick (erased again as exFAT 2026-12-22 after another
-      bad read; if it does not show up, unplug, restart, plug in after
+- [x] `40fa57f740` (hda.settings limits) tested (hrev60072_3770) and
+      pushed (2026-12-22).
+- [ ] #1813 sound PR: label and checks done; wait for Coldfirex's review,
+      12akakor's second look and a write-access approval.
+- [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
+      `response_sem` before sending, copy only the newest buffer, the lock
+      commit as its own PR after a test on the Dell.
+- [ ] Watch the REPO stick (erased again as exFAT 2026-12-22, twice, after
+      bad reads on the MacBook; if it does not show up, unplug, restart, plug in after
       start-up).
       If it fails again, save the syslog and try NEW FAT VOL.
 - [x] `dock_local` rebuilt on REPO with Dock 1.0.0~beta4-1 (2026-12-22).

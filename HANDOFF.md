@@ -1,7 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
 Last updated 2026-12-22 (sound PR #1813 opened for the CS8409, after two
-reviews and fixes, tested on the MacBook; RenkuOS main `41e3a916cf` merged,
+reviews and fixes, tested on the MacBook; label added by KevinAdams05,
+12akakor's requests done, a bad rewrite caught by Coldfirex and fixed; RenkuOS main `41e3a916cf` merged,
 tested and pushed as `7d84a7573f`, with the sound fixes as `b5ba0fe71a`.
 Earlier the same day: RenkuOS main `d189dfbbeb` merged, tested on the
 MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened, reviewed
@@ -110,6 +111,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     HDA sound card, installed on the MacBook with pkgman (hrev60072_3769):
     speakers, headphones in and out while playing, volume changes
     meanwhile and SoundRecorder all work. Pushed after that test.
+    Then `40fa57f740`, the hda.settings limits and the stop-race fix from
+    12akakor's review of #1813 (below), the tip. Tested on the MacBook
+    (hrev60072_3770): sound works, and `apple_amp_volume 0` is ignored
+    with its message in the syslog. Pushed.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -460,6 +465,31 @@ and did not show the crash; q35 showed exactly the same one.
        the macOS trace; a maintainer may compare the set-up code with the
        GPL sources. #1785 (felipedbene) will conflict a little in
        hda_codec.cpp. /renkuos-pr-review: no code blockers.
+       Later the same day:
+       - KevinAdams05 added the `oversize-approved` label; all 7 checks
+         passed.
+       - 12akakor (no write access) requested two changes, both done:
+         drop the `Co-Authored-By:` line from both commits, and limit the
+         hda.settings values (`apple_amp_volume 0` or a typo gave +24 dB;
+         now anything that is not a whole number in range is ignored, and
+         nothing louder than 0x48, the macOS level, is allowed). Also
+         closed the stop race they pointed out. Their other points are
+         kept for follow-ups, as the reply says: retry a failed amplifier
+         write, drain `response_sem` before sending, copy only the buffer
+         just filled, and send the lock commit on its own after a test on
+         another real HDA machine (the Dell). They asked Kevin whether the
+         GPL-sourced facts are fine under D3.
+       - Mistake: rewriting the commits for that put the old main's tree
+         on the newer main as parent, so the first commit undid ~18,000
+         lines merged in between (md4c, Tegra, network fixes, BFS).
+         Coldfirex caught it before any merge. Rebuilt on main
+         `b2f4bd0324` with only the hda diffs: `c7bc10d663` (lock) and
+         `9d9abd918e` (driver), 8 files, +1,471/-2; the hda folder is the
+         one tested on the MacBook. Reply posted. Lesson: check
+         `git diff --stat main` and each commit's size before any force
+         push; worktrees share origin/main.
+       - Now waits for Coldfirex's review (offered once the branch was
+         clean), 12akakor's second look, and a write-access approval.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -935,7 +965,12 @@ checked after a remount, and then `pkgman update` worked. The first time
 it was plugged into the running MacBook it did not show up; it was taken
 out, the MacBook restarted without it, and plugged in again once RenkuOS
 had started: then it mounted. So for now: if the stick does not show up,
-unplug it, restart, and plug it in after start-up, then `pkgman update`. If it fails again: save the syslog (taken right after
+unplug it, restart, and plug it in after start-up, then `pkgman update`.
+The same evening build 3770 gave a checksum error again, while every file
+on the stick matched the build on this Mac. Erased once more (README,
+script and `dock_local` saved and put back), Spotlight indexing turned off
+on the stick (it blocked unmounting), republished, 21/21 checked after a
+remount; then the update worked. If it fails again: save the syslog (taken right after
 plugging in), and try NEW FAT VOL renamed `REPO` (the MacBook's
 `file:///REPO/...` paths then stay the same).
 
