@@ -323,7 +323,9 @@ and did not show the crash; q35 showed exactly the same one.
   - #1674 spi: hold the bus lock around every transfer: open since
     2026-12-18 (branch `spi-bus-lock` on `fork`, from `9896f587d3`). It
     answers Kevin Adams' question on #928 about two peripherals on one
-    controller. Needs one approval; nobody has reviewed it yet.
+    controller. Needs one approval. Coldfirex (no write access) commented
+    on 2026-12-19, asking about the gcc2h boot failure; the user answered
+    the same day, and the checks have passed since.
     All seven checks pass since 2026-12-19 on `fc8d046d70`, which is the
     same code as `92da5a275c` with a new commit date. Do not push to the
     branch without need: it reruns the checks and cancels an approval.
@@ -366,11 +368,23 @@ and did not show the crash; q35 showed exactly the same one.
     2. #1790 `pr/pci-x86-ecam-headers` (`768976fe28`): ecam header
        tracking. Checked both ways: without it a touched
        ECAMPCIController.h rebuilds neither ECAM object, with it both.
-    3. #1791 `pr/fat-read-only-truncate` (`7171d2cced`): only the
+    3. #1791 `pr/fat-read-only-truncate` (`aeb87ec91f`): only the
        `dosfs_open` hunk (the mkdir half is in main as d213889ecb).
        Reproduced in QEMU: main's driver panics (msdosfs_fat.c:413) on
        `cp` onto a file of a `mount -ro` FAT32 volume; the fixed one
        answers "Read-only file system" and the file is unchanged.
+       On review, the same ATTR_READONLY refusal was added to the O_TRUNC
+       branch of `dosfs_create()` (a name that appears between the VFS
+       lookup and the create; root passes the permission check) and
+       pushed 2026-12-21 with the user's yes, before any approval. Tested
+       in QEMU (writable volume: read-only-attribute file refuses cp, >,
+       >>; normal files fine); the race itself was not triggered. Reply
+       posted. Offered as a follow-up, not started: in the same race a
+       read-only file opened without O_TRUNC still gets a writable cookie
+       (main has this too).
+    Review comments 2026-12-22 from Coldfirex (no write access, so not an
+    approval): "Merge, no blockers" on all three. #1789: confirm both IDs
+    are U-series only (Intel's list). #1790: nothing.
     #1790 and #1791 are high-risk paths (§4: busses and Jam, a file system
     write path), where REVIEW.md asks for a second approval. Each needs an
     approval from a write-access account. Don't push to these branches

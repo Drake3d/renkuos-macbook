@@ -85,8 +85,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       update the MacBook with `pkgman update` (HANDOFF.md).
 - [x] Three small PRs opened 2026-12-21: #1789 (Kaby Lake brightness),
       #1790 (PCI ecam headers), #1791 (FAT read-only O_TRUNC panic).
-- [ ] Follow #1789-#1791: answer review comments (ask the user before
-      any push), and at the next main merge take main's version of them.
+- [x] Review comments on #1789-#1791 read (Coldfirex: no blockers);
+      #1791 got the suggested dosfs_create check, pushed, reply posted.
+- [ ] #1789-#1791 wait for approvals; at the next main merge after they
+      land, take main's version of them.
+- [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
+      for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being
       built in its own repository (Drake3d/renku-backup).
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
