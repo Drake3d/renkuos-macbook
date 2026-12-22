@@ -2,8 +2,8 @@
 
 Last updated 2026-12-22 (RenkuOS main `d189dfbbeb` merged, tested on the
 MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened; the REPO
-stick re-erased as exFAT after another bad read; restart the MacBook with the
-stick in before updating). 2026-12-21: RenkuOS main `4e920a21cf` merged, tested and pushed;
+stick re-erased as exFAT after another bad read; if it does not show up,
+unplug, restart, plug it in after start-up). 2026-12-21: RenkuOS main `4e920a21cf` merged, tested and pushed;
 the REPO stick is exFAT again after USB trouble; others' PRs compared again; three small
 PRs opened: #1789, #1790, #1791). 2026-12-21: the MacBook updates with pkgman from the repo
 drive instead of new ISOs. 2026-12-20: MacBook stays on IPv4 until
@@ -878,10 +878,11 @@ On 2026-12-22 the MacBook again got a checksum error on the haiku package
 read correctly on this Mac. A new stick (SanDisk Ultra T C, 0781:5596,
 30 GB, GPT + FAT32) did not show up on the MacBook at all. The old stick
 was erased again as exFAT (MBR), the build and `dock_local` published,
-checked after a remount, and then `pkgman update` worked, but only after the
-MacBook was restarted with the stick plugged in: inserting it into the
-running system did not work. So for now: plug in the stick, restart, then
-`pkgman update`. If it fails again: save the syslog (taken right after
+checked after a remount, and then `pkgman update` worked. The first time
+it was plugged into the running MacBook it did not show up; it was taken
+out, the MacBook restarted without it, and plugged in again once RenkuOS
+had started: then it mounted. So for now: if the stick does not show up,
+unplug it, restart, and plug it in after start-up, then `pkgman update`. If it fails again: save the syslog (taken right after
 plugging in), and try NEW FAT VOL renamed `REPO` (the MacBook's
 `file:///REPO/...` paths then stay the same).
 

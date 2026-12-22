@@ -80,7 +80,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] `8214c9ed4f` (RenkuOS `d189dfbbeb`) built, installed from the REPO
       stick and pushed (2026-12-22).
 - [ ] Watch the REPO stick (erased again as exFAT 2026-12-22 after another
-      bad read; restart the MacBook with it plugged in before updating).
+      bad read; if it does not show up, unplug, restart, plug in after
+      start-up).
       If it fails again, save the syslog and try NEW FAT VOL.
 - [x] `dock_local` rebuilt on REPO with Dock 1.0.0~beta4-1 (2026-12-22).
 - [ ] From now on: after each build, publish it to the REPO drive and
