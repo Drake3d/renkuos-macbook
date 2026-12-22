@@ -260,6 +260,17 @@ set_global_format(hda_audio_group* audioGroup, multi_format_info* data)
 		return B_BAD_VALUE;
 #endif
 
+	// Some codecs only work in the one format they offer; the stream keeps
+	// its format then.
+	if ((audioGroup->playback_stream != NULL
+			&& !hda_cs8409_format_supported(audioGroup->codec,
+				data->output.format, data->output.rate))
+		|| (audioGroup->record_stream != NULL
+			&& !hda_cs8409_format_supported(audioGroup->codec,
+				data->input.format, data->input.rate))) {
+		return B_BAD_VALUE;
+	}
+
 	if (audioGroup->playback_stream != NULL) {
 		audioGroup->playback_stream->sample_format = data->output.format;
 		audioGroup->playback_stream->sample_rate = data->output.rate;
@@ -1314,11 +1325,17 @@ get_buffers(hda_audio_group* audioGroup, multi_buffer_list* data)
 
 	/* Copy the settings into the streams */
 
-	// Some codecs need the stream wider than what the user side fills.
+	// Some codecs need a fixed number of channels in the stream, which may
+	// be more than what the user side fills.
 	uint32 playbackChannels = data->return_playback_channels;
 	uint32 codecChannels = hda_cs8409_playback_channels(audioGroup->codec);
-	if (codecChannels > playbackChannels)
+	if (codecChannels != 0) {
+		if (audioGroup->playback_stream != NULL
+			&& playbackChannels > codecChannels) {
+			return B_BAD_VALUE;
+		}
 		playbackChannels = codecChannels;
+	}
 
 	if (audioGroup->playback_stream != NULL) {
 		audioGroup->playback_stream->num_buffers = data->return_playback_buffers;

@@ -226,18 +226,26 @@ send_verb(hda_codec* codec, uint32 nodeID, uint32 verbID, uint32 payload)
 }
 
 
+static status_t
+get_verb(hda_codec* codec, uint32 nodeID, uint32 verbID, uint32* _response)
+{
+	corb_t verb = MAKE_VERB(codec->addr, nodeID, verbID, 0);
+	return hda_send_verbs(codec, &verb, _response, 1);
+}
+
+
+//!	Returns 0 if the verb got no response.
 static uint32
 read_verb(hda_codec* codec, uint32 nodeID, uint32 verbID)
 {
-	corb_t verb = MAKE_VERB(codec->addr, nodeID, verbID, 0);
 	uint32 response = 0;
-	hda_send_verbs(codec, &verb, &response, 1);
+	get_verb(codec, nodeID, verbID, &response);
 	return response;
 }
 
 
-static uint16
-read_coef(hda_codec* codec, uint16 index)
+static status_t
+get_coef(hda_codec* codec, uint16 index, uint16* _value)
 {
 	corb_t verbs[2];
 	verbs[0] = MAKE_VERB(codec->addr, CS8409_NODE_VENDOR,
@@ -245,8 +253,22 @@ read_coef(hda_codec* codec, uint16 index)
 	verbs[1] = MAKE_VERB(codec->addr, CS8409_NODE_VENDOR,
 		VID_GET_PROCESSING_COEFFICIENT, 0);
 	uint32 responses[2] = { 0, 0 };
-	hda_send_verbs(codec, verbs, responses, 2);
-	return responses[1] & 0xffff;
+	status_t status = hda_send_verbs(codec, verbs, responses, 2);
+	if (status != B_OK)
+		return status;
+
+	*_value = responses[1] & 0xffff;
+	return B_OK;
+}
+
+
+//!	Returns 0 if the coefficient could not be read.
+static uint16
+read_coef(hda_codec* codec, uint16 index)
+{
+	uint16 value = 0;
+	get_coef(codec, index, &value);
+	return value;
 }
 
 
@@ -266,7 +288,13 @@ write_coef(hda_codec* codec, uint16 index, uint16 value)
 static void
 update_coef(hda_codec* codec, uint16 index, uint16 mask, uint16 value)
 {
-	uint16 old = read_coef(codec, index);
+	// Writing back a value that could not be read would clear the bits
+	// outside the mask, such as the PLL enable in CS8409_DEV_CFG1.
+	uint16 old;
+	if (get_coef(codec, index, &old) != B_OK) {
+		ERROR("coefficient 0x%02x could not be read, not changed\n", index);
+		return;
+	}
 	write_coef(codec, index, (old & ~mask) | (value & mask));
 }
 
@@ -329,13 +357,17 @@ i2c_read(hda_codec* codec, uint8 address, uint8 reg, uint8* _value)
 	i2c_begin(codec, address);
 	write_coef(codec, CS8409_I2C_READ, reg << 8);
 	status_t status = i2c_wait(codec);
+	uint16 value = 0;
 	if (status == B_OK)
-		*_value = read_coef(codec, CS8409_I2C_READ) & 0xff;
+		status = get_coef(codec, CS8409_I2C_READ, &value);
 	i2c_end(codec);
 
-	if (status != B_OK)
-		ERROR("I2C 0x%02x: read 0x%02x timed out\n", address, reg);
-	return status;
+	if (status != B_OK) {
+		ERROR("I2C 0x%02x: read 0x%02x failed\n", address, reg);
+		return status;
+	}
+	*_value = value & 0xff;
+	return B_OK;
 }
 
 
@@ -461,11 +493,15 @@ mic_start(hda_codec* codec)
 		{ AMP_GET_RIGHT_CHANNEL, AMP_SET_RIGHT_CHANNEL }
 	};
 	for (int i = 0; i < 2; i++) {
-		uint32 gain = read_verb(codec, CS8409_NODE_MIC,
-			VID_GET_AMPLIFIER_GAIN_MUTE | AMP_GET_INPUT | kChannels[i][0]
-				| AMP_GET_INPUT_INDEX(0)) & 0x7f;
+		uint32 gain;
+		if (get_verb(codec, CS8409_NODE_MIC,
+				VID_GET_AMPLIFIER_GAIN_MUTE | AMP_GET_INPUT | kChannels[i][0]
+					| AMP_GET_INPUT_INDEX(0), &gain) != B_OK) {
+			continue;
+		}
 		send_verb(codec, CS8409_NODE_MIC, VID_SET_AMPLIFIER_GAIN_MUTE,
-			AMP_SET_INPUT | kChannels[i][1] | AMP_SET_INPUT_INDEX(0) | gain);
+			AMP_SET_INPUT | kChannels[i][1] | AMP_SET_INPUT_INDEX(0)
+				| (gain & 0x7f));
 	}
 
 	send_verb(codec, CS8409_PIN_MIC, VID_SET_AMPLIFIER_GAIN_MUTE,
@@ -550,16 +586,21 @@ tdm_enable(hda_codec* codec)
 	// sample rate fields, for 44.1 kHz
 	update_coef(codec, 0x01, 0x0380, 0x0200);
 	update_coef(codec, 0x05, 0x0007, 0x0001);
-	update_coef(codec, 0x04, 0x01ff, 0x08ff);
+	update_coef(codec, 0x04, 0x01ff, 0x00ff);
 
 	// slots of the first converter's two channels
 	write_coef(codec, 0x19, 0x0800);
 	write_coef(codec, 0x1a, 0x0820);
 
-	uint16 config = read_coef(codec, CS8409_DEV_CFG1);
-	write_coef(codec, CS8409_DEV_CFG1, 0xb000);
-	write_coef(codec, 0x04, 0x08ff);
-	write_coef(codec, CS8409_DEV_CFG1, config);
+	// Without the old value it could not be put back, and the PLL and I2C
+	// enables in it would be lost.
+	uint16 config;
+	if (get_coef(codec, CS8409_DEV_CFG1, &config) == B_OK) {
+		write_coef(codec, CS8409_DEV_CFG1, 0xb000);
+		write_coef(codec, 0x04, 0x08ff);
+		write_coef(codec, CS8409_DEV_CFG1, config);
+	} else
+		ERROR("TDM: device configuration could not be read\n");
 
 	write_coef(codec, 0x03, 0x8000);
 	write_coef(codec, 0x05, 0x0001);
@@ -608,10 +649,19 @@ tdm_disable(hda_codec* codec)
 static void
 sync_converters(hda_codec* codec, bool start)
 {
-	uint32 streamA = read_verb(codec, CS8409_NODE_SPEAKERS_A,
-		VID_GET_CONVERTER_STREAM_CHANNEL) & 0xff;
-	uint32 streamB = read_verb(codec, CS8409_NODE_SPEAKERS_B,
-		VID_GET_CONVERTER_STREAM_CHANNEL) & 0xff;
+	// The converters are put back on the streams they were on; if those are
+	// not known, leave them alone.
+	uint32 streamA;
+	uint32 streamB;
+	if (get_verb(codec, CS8409_NODE_SPEAKERS_A,
+			VID_GET_CONVERTER_STREAM_CHANNEL, &streamA) != B_OK
+		|| get_verb(codec, CS8409_NODE_SPEAKERS_B,
+			VID_GET_CONVERTER_STREAM_CHANNEL, &streamB) != B_OK) {
+		ERROR("TDM: converter streams could not be read\n");
+		return;
+	}
+	streamA &= 0xff;
+	streamB &= 0xff;
 
 	send_verb(codec, CS8409_NODE_SPEAKERS_A, VID_SET_CONVERTER_STREAM_CHANNEL,
 		0);
@@ -795,15 +845,30 @@ headphone_codec_init(hda_codec* codec)
 }
 
 
+static status_t
+check_headphones(hda_codec* codec, bool* _present)
+{
+	if (!sHeadphoneCodec) {
+		*_present = false;
+		return B_OK;
+	}
+
+	uint8 status;
+	status_t error = codec_read(codec, CS42L83_DET_STATUS1, &status);
+	if (error != B_OK)
+		return error;
+
+	*_present = (status & CS42L83_DET_TIP_SENSE) != 0;
+	return B_OK;
+}
+
+
+//!	Whether a plug is in the headphone jack; no if that cannot be read.
 static bool
 headphones_present(hda_codec* codec)
 {
-	uint8 status = 0;
-	if (!sHeadphoneCodec
-		|| codec_read(codec, CS42L83_DET_STATUS1, &status) != B_OK) {
-		return false;
-	}
-	return (status & CS42L83_DET_TIP_SENSE) != 0;
+	bool present;
+	return check_headphones(codec, &present) == B_OK && present;
 }
 
 
@@ -816,11 +881,15 @@ headphone_port_enable(hda_codec* codec)
 	write_coef(codec, 0x29, 0x0800);
 	write_coef(codec, 0x2a, 0x0820);
 
-	uint16 config = read_coef(codec, CS8409_DEV_CFG1);
-	write_coef(codec, CS8409_DEV_CFG1, 0xb000);
-	write_coef(codec, 0x07, 0x10ff);
-	write_coef(codec, CS8409_DEV_CFG1, 0xb000);
-	write_coef(codec, CS8409_DEV_CFG1, config | 0x2000);
+	// as in tdm_enable()
+	uint16 config;
+	if (get_coef(codec, CS8409_DEV_CFG1, &config) == B_OK) {
+		write_coef(codec, CS8409_DEV_CFG1, 0xb000);
+		write_coef(codec, 0x07, 0x10ff);
+		write_coef(codec, CS8409_DEV_CFG1, 0xb000);
+		write_coef(codec, CS8409_DEV_CFG1, config | 0x2000);
+	} else
+		ERROR("headphone port: device configuration could not be read\n");
 
 	write_coef(codec, 0x06, 0x8000);
 	write_coef(codec, 0x08, 0x0040);
@@ -977,9 +1046,13 @@ static void
 headphones_on(hda_codec* codec, hda_stream* stream)
 {
 	// the same stream as the speakers would take, channels 0 and 1
-	uint32 format = read_verb(codec, CS8409_NODE_SPEAKERS_A,
-		VID_GET_CONVERTER_FORMAT) & 0xffff;
-	send_verb(codec, CS8409_NODE_HEADPHONES, VID_SET_CONVERTER_FORMAT, format);
+	uint32 format;
+	if (get_verb(codec, CS8409_NODE_SPEAKERS_A, VID_GET_CONVERTER_FORMAT,
+			&format) == B_OK) {
+		send_verb(codec, CS8409_NODE_HEADPHONES, VID_SET_CONVERTER_FORMAT,
+			format & 0xffff);
+	} else
+		ERROR("headphones: converter format could not be read\n");
 	send_verb(codec, CS8409_NODE_HEADPHONES, VID_SET_CONVERTER_STREAM_CHANNEL,
 		stream->id << 4);
 
@@ -1126,6 +1199,17 @@ hda_cs8409_playback_channels(hda_codec* codec)
 }
 
 
+bool
+hda_cs8409_format_supported(hda_codec* codec, uint32 format, uint32 rate)
+{
+	// The amplifiers, the headphone codec and the bridge's clocks are set up
+	// for this format and rate only.
+	if (!hda_cs8409_is_apple(codec))
+		return true;
+	return format == B_FMT_24BIT && rate == B_SR_44100;
+}
+
+
 void
 hda_cs8409_playback_start(hda_audio_group* audioGroup)
 {
@@ -1205,13 +1289,18 @@ hda_cs8409_playback_running(hda_audio_group* audioGroup)
 	if (sHeadphoneCodec && ++sJackExchanges >= kJackCheckEveryExchanges) {
 		sJackExchanges = 0;
 		MutexLocker locker(sLock);
-		bool present = headphones_present(codec);
-		output_type wanted = present ? OUTPUT_HEADPHONES : OUTPUT_SPEAKERS;
-		if (present == sLastJackReading && wanted != sOutput) {
-			TRACE("headphones %s\n", present ? "plugged in" : "unplugged");
-			select_output(codec, audioGroup->playback_stream, wanted);
+		// A failed read says nothing about the jack: keep the output.
+		bool present;
+		if (check_headphones(codec, &present) == B_OK) {
+			output_type wanted
+				= present ? OUTPUT_HEADPHONES : OUTPUT_SPEAKERS;
+			if (present == sLastJackReading && wanted != sOutput) {
+				TRACE("headphones %s\n",
+					present ? "plugged in" : "unplugged");
+				select_output(codec, audioGroup->playback_stream, wanted);
+			}
+			sLastJackReading = present;
 		}
-		sLastJackReading = present;
 	}
 
 	if (!sDebug)

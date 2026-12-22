@@ -20,9 +20,12 @@ void		hda_cs8409_init(hda_codec* codec);
 // unused bridge outputs and inputs and are left alone.
 bool		hda_cs8409_use_playback_widget(hda_codec* codec, uint32 nodeID);
 bool		hda_cs8409_use_record_widget(hda_codec* codec, uint32 nodeID);
-// The playback stream runs with this many channels whatever the user side
-// asks for; 0 for no restriction.
+// The playback stream runs with this many channels, of which the user side
+// may fill fewer; 0 for no restriction.
 uint32		hda_cs8409_playback_channels(hda_codec* codec);
+// Whether the streams may run in this format and at this rate.
+bool		hda_cs8409_format_supported(hda_codec* codec, uint32 format,
+				uint32 rate);
 
 void		hda_cs8409_playback_start(hda_audio_group* audioGroup);
 // Called with every buffer exchange while playing.
