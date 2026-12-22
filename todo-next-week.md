@@ -77,10 +77,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       drive (2026-12-21): restarted fine.
 - [x] `247e0ec3f8` (RenkuOS `4e920a21cf`) built, installed from the
       REPO stick and pushed (2026-12-21).
-- [ ] Watch the REPO stick (exFAT again, USB errors on FAT32; HANDOFF.md,
-      "Updating the MacBook"). If it fails again, switch to NEW FAT VOL.
-- [ ] The Dock test repository (`dock_local`) was lost from REPO in the
-      re-format; publish it again from the Dock session if still needed.
+- [x] `8214c9ed4f` (RenkuOS `d189dfbbeb`) built, installed from the REPO
+      stick and pushed (2026-12-22).
+- [ ] Watch the REPO stick (erased again as exFAT 2026-12-22 after another
+      bad read; restart the MacBook with it plugged in before updating).
+      If it fails again, save the syslog and try NEW FAT VOL.
+- [x] `dock_local` rebuilt on REPO with Dock 1.0.0~beta4-1 (2026-12-22).
 - [ ] From now on: after each build, publish it to the REPO drive and
       update the MacBook with `pkgman update` (HANDOFF.md).
 - [x] Three small PRs opened 2026-12-21: #1789 (Kaby Lake brightness),
@@ -91,6 +93,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       hung installing QEMU; rerun requested 2026-12-22).
 - [ ] #1789-#1791 wait for approvals; at the next main merge after they
       land, take main's version of them.
+- [ ] #1802 BFS small data follow-up (opened 2026-12-22): wait for CI,
+      Coldfirex's kernel test and an approval.
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being

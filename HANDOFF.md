@@ -1,6 +1,9 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-21 (RenkuOS main `4e920a21cf` merged, tested and pushed;
+Last updated 2026-12-22 (RenkuOS main `d189dfbbeb` merged, tested on the
+MacBook and pushed as `8214c9ed4f`; BFS follow-up PR #1802 opened; the REPO
+stick re-erased as exFAT after another bad read; restart the MacBook with the
+stick in before updating). 2026-12-21: RenkuOS main `4e920a21cf` merged, tested and pushed;
 the REPO stick is exFAT again after USB trouble; others' PRs compared again; three small
 PRs opened: #1789, #1790, #1791). 2026-12-21: the MacBook updates with pkgman from the repo
 drive instead of new ISOs. 2026-12-20: MacBook stays on IPv4 until
@@ -86,6 +89,13 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Built from scratch (hrev60072+3662), q35/UEFI check passed, installed
     on the MacBook with pkgman from the FAT32 repo drive: it restarted
     fine. Pushed after that test.
+    Then RenkuOS `main` `d189dfbbeb` (30 merged PRs: many BFS fixes from
+    Coldfirex including #1500, PowerPC boot and kernel work, Bluetooth,
+    NFSv4, TCP send retry, translators, package kit, VFS; none touches our
+    files) was merged without conflicts: `8214c9ed4f` (2026-12-22), the
+    tip. Built from scratch, q35/UEFI check passed, installed on the
+    MacBook with pkgman (hrev60072_3725) from the REPO stick: it restarted
+    fine. Committed and pushed after that test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -389,6 +399,19 @@ and did not show the crash; q35 showed exactly the same one.
        build passed). The user's account has read access only, so it can't
        rerun jobs; a comment asking a maintainer to rerun it was posted
        2026-12-22. (A duplicate of the earlier reply was deleted.)
+    4. #1802 `pr/bfs-small-data-followup` (opened 2026-12-22 on main
+       `d189dfbbeb`, head `face46458a`, 128 lines): the BFS follow-up
+       Coldfirex asked for on #1500. Two commits: Inode::Name() treats a
+       file name without a null byte as missing (checkfs then restores it),
+       and Volume::Mount() checks the root and index directories in their
+       block, not in fNode (since #1500 that walk read the Inode object's
+       own members). A volume whose root directory fails the check is now
+       refused (intended; no repair route). Tested with the new
+       small_data_test.sh and bfs_shell on the Mac: 11/11 with the fix, the
+       root check fails on main; kernel add-on builds without warnings. Not
+       tested in a running kernel; Coldfirex offered VMs and real hardware.
+       Kevin's reviewer: no blockers (two test-script nits fixed before
+       pushing); /renkuos-pr-review: Merge, CI was still running.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -848,9 +871,30 @@ on 2026-12-21:
 - exFAT again: published, checked after a remount (all 19 packages match,
   fsck clean), then mounted on the MacBook and `pkgman update` worked.
 So the stick or its USB link is suspect, not the format or RenkuOS's FAT
-driver; failures came and went, and one success proves little. If it fails
-again: save the syslog, and use NEW FAT VOL renamed `REPO` instead (the
-MacBook's `file:///REPO/...` paths then stay the same).
+driver; failures came and went, and one success proves little.
+
+On 2026-12-22 the MacBook again got a checksum error on the haiku package
+(pkgman refused it; nothing was installed), while the file on the stick
+read correctly on this Mac. A new stick (SanDisk Ultra T C, 0781:5596,
+30 GB, GPT + FAT32) did not show up on the MacBook at all. The old stick
+was erased again as exFAT (MBR), the build and `dock_local` published,
+checked after a remount, and then `pkgman update` worked, but only after the
+MacBook was restarted with the stick plugged in: inserting it into the
+running system did not work. So for now: plug in the stick, restart, then
+`pkgman update`. If it fails again: save the syslog (taken right after
+plugging in), and try NEW FAT VOL renamed `REPO` (the MacBook's
+`file:///REPO/...` paths then stay the same).
+
+Package versions come from the last commit (`build/haiku-revision`). While
+a merge is not committed yet (it is committed only after the MacBook test),
+a new build keeps the old version, and pkgman sees nothing to update.
+Then: `rm generated.x86_64/build/haiku-revision` and build with
+`HAIKU_REVISION=hrev<tag>+<count> jam ...`, where count is what the merge
+will get (`git rev-list --count ^<tag> HEAD MERGE_HEAD` plus one).
+
+`dock_local` is made by hand, not by the script: `package_repo create` with
+a repo.info (name dock_local, vendor "RenkuOS") and the Dock hpkg, then a
+repo.sha256. It holds Dock 1.0.0~beta4-1 since 2026-12-22.
 publish checks each copy with cmp, but that reads macOS's cache: to really
 check the stick, unmount and mount it again, then compare.
 
