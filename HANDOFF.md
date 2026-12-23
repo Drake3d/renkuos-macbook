@@ -1,6 +1,9 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-22 (sound PR #1813 opened for the CS8409, after two
+Last updated 2026-12-22, late (KevinAdams05 approved the SPI lock #1674,
+which needs one more approval; the fix for Kevin's note, `50714db765`, is
+tested on the MacBook and pushed; the REPO stick erased a third time;
+before that: sound PR #1813 opened for the CS8409, after two
 reviews and fixes, tested on the MacBook; label added by KevinAdams05,
 12akakor's requests done, a bad rewrite caught by Coldfirex and fixed,
 then Coldfirex's review of the clean branch: "Merge, no blockers"; RenkuOS main `41e3a916cf` merged,
@@ -113,9 +116,12 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     speakers, headphones in and out while playing, volume changes
     meanwhile and SoundRecorder all work. Pushed after that test.
     Then `40fa57f740`, the hda.settings limits and the stop-race fix from
-    12akakor's review of #1813 (below), the tip. Tested on the MacBook
+    12akakor's review of #1813 (below). Tested on the MacBook
     (hrev60072_3770): sound works, and `apple_amp_volume 0` is ignored
     with its message in the syslog. Pushed.
+    Then `50714db765`, the tip: an SPI device's settings change only under
+    the bus lock (Kevin's note on #1674, below). Tested on the MacBook
+    (hrev60072_3771): keyboard and trackpad work. Pushed.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -321,10 +327,18 @@ and did not show the crash; q35 showed exactly the same one.
          CI compiles it).
       Then #1674, the bus lock (below).
       2. pch_spi controller (~930 lines): READY, waiting for #1674 to
-         merge. One commit on top of the lock, branch `pch-spi` in
+         merge. Two commits on top of the lock, branch `pch-spi` in
          `/Volumes/Source/pr-work` on the M1 Mac (not pushed); the same
-         commit is spi-pr2/pch-spi.patch here (`git am` it on `main` once
-         #1674 is in). Reviewed with renkuos-code-reviewer: no blockers;
+         two are in spi-pr2/pch-spi.patch here (`git am` it on `main` once
+         #1674 is in). The second, `915820b9d2`, is new since 2026-12-22:
+         SetConfig() changed a device's settings without the bus lock, so
+         a message waiting for the bus could use half changed ones (found
+         by Kevin in the review of #1674). Checked with a race test on the
+         M1 Mac: the real bus code, a stub controller, two senders and one
+         thread changing settings; ThreadSanitizer reports a race before
+         it and none after. Keyboard and trackpad work on the MacBook. The
+         stress run and the code review below are from before it.
+         First commit: Reviewed with renkuos-code-reviewer: no blockers;
          its findings and ours are fixed (timeouts under load, an overrun
          of the _CID list, a check that the controller answers, no scan
          below absent ACPI devices, _DSM fallback for Apple devices only).
@@ -353,7 +367,8 @@ and did not show the crash; q35 showed exactly the same one.
   - #1674 spi: hold the bus lock around every transfer: open since
     2026-12-18 (branch `spi-bus-lock` on `fork`, from `9896f587d3`). It
     answers Kevin Adams' question on #928 about two peripherals on one
-    controller. Needs one approval. Coldfirex (no write access) commented
+    controller. KevinAdams05 approved it on 2026-12-23 (UTC); as a kernel
+    change it needs a second approval. Coldfirex (no write access) commented
     on 2026-12-19, asking about the gcc2h boot failure; the user answered
     the same day, and the checks have passed since.
     All seven checks pass since 2026-12-19 on `fc8d046d70`, which is the
@@ -364,8 +379,8 @@ and did not show the crash; q35 showed exactly the same one.
     but has no translation map entry") while the "notify" team was being
     deleted. It is intermittent and not ours: found in four other PRs
     since 2026-12-12 (#1264, #1464, #853, #1013), explained in the user's
-    comment on the PR. The cause is unknown and no issue was found for it;
-    the user chose not to file one for now. If it returns, a maintainer can
+    comment on the PR. Kevin agrees, and has filed it as issue #1832 (10
+    gate runs since 2026-11-10); the cause is still open. If it returns, a maintainer can
     re-run the job.
     Not tested with two peripherals: the
     MacBook has only one on that bus.
@@ -980,7 +995,12 @@ The same evening build 3770 gave a checksum error again, while every file
 on the stick matched the build on this Mac. Erased once more (README,
 script and `dock_local` saved and put back), Spotlight indexing turned off
 on the stick (it blocked unmounting), republished, 21/21 checked after a
-remount; then the update worked. If it fails again: save the syslog (taken right after
+remount; then the update worked. Build 3771 gave errors on the MacBook
+once more, again with every file on the stick correct on this Mac; erased
+and republished, and the update worked. That makes the MacBook's USB
+reading of this stick a likely suspect, not proven. If it fails again:
+`renku-repo.sh serve` shares the packages over the network, without USB;
+also save the syslog (taken right after
 plugging in), and try NEW FAT VOL renamed `REPO` (the MacBook's
 `file:///REPO/...` paths then stay the same).
 

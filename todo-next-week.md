@@ -66,7 +66,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 
 - [x] Nightly: compiler images rebuilt, and the nightly passes again
       (HANDOFF.md, open item 9).
-- [ ] #1674 SPI lock: all checks pass, waits for an approval. Once merged:
+- [ ] #1674 SPI lock: all checks pass, approved by KevinAdams05, needs a
+      second approval (kernel change). Once merged:
       rebase `pch-spi`, rebuild, ask the user, open SPI part 2.
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
       then merge `main`, build from scratch and test with IPv6 on. Until
@@ -84,15 +85,20 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       and pushed (2026-12-22).
 - [x] `40fa57f740` (hda.settings limits) tested (hrev60072_3770) and
       pushed (2026-12-22).
+- [x] `50714db765` (SPI settings under the bus lock) tested
+      (hrev60072_3771) and pushed (2026-12-22).
+- [ ] #1791 FAT: `boot x86_gcc2h` is red because the runner stalled while
+      installing QEMU; needs a rerun by someone with write access (asked
+      on the PR 2026-12-22).
 - [ ] #1813 sound PR: label, checks and Coldfirex's review ("Merge") done;
       wait for a write-access approval and 12akakor's second look.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
       the driver assumes one CS8409 (promised to Coldfirex).
-- [ ] Watch the REPO stick (erased again as exFAT 2026-12-22, twice, after
+- [ ] Watch the REPO stick (erased again as exFAT 2026-12-22, three times, after
       bad reads on the MacBook; if it does not show up, unplug, restart, plug in after
-      start-up).
+      start-up; if a checksum error returns, use `renku-repo.sh serve`).
       If it fails again, save the syslog and try NEW FAT VOL.
 - [x] `dock_local` rebuilt on REPO with Dock 1.0.0~beta4-1 (2026-12-22).
 - [ ] From now on: after each build, publish it to the REPO drive and

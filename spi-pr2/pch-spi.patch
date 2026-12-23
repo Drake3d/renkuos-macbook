@@ -1,7 +1,7 @@
 From e0f152a81a6f9e69c9196043e22ca01f55640cb6 Mon Sep 17 00:00:00 2001
 From: David Doane <drake3d@yahoo.com>
 Date: Fri, 18 Dec 2026 19:33:13 -0700
-Subject: [PATCH] pch_spi: add a driver for Intel LPSS SPI controllers
+Subject: [PATCH 1/2] pch_spi: add a driver for Intel LPSS SPI controllers
 
 The general purpose SPI ports of Sunrise Point (Skylake and Kaby Lake)
 and Union Point platform controller hubs: PXA2xx style SSP ports with
@@ -1026,5 +1026,109 @@ index 0000000000..2a5ccbd0ef
 +	NULL,	// device removed
 +};
 -- 
-2.56.1
+2.98.0
+
+
+From 915820b9d2e0271bb30bc7e3c89ab5133941e799 Mon Sep 17 00:00:00 2001
+From: David Doane <drake3d@yahoo.com>
+Date: Tue, 22 Dec 2026 19:16:12 -0700
+Subject: [PATCH 2/2] spi: change a device's settings only under the bus lock
+
+SPIDevice::Transfer() hands the controller a pointer to the settings of
+the device, and SetConfig() changed them without a lock. A message that
+waited for the bus, or was running, could use half changed settings.
+
+Transfer() now holds the bus from before the settings are read, and
+GetConfig() and SetConfig() take the bus lock. They do not call the
+controller's acquire and release hooks, as nothing is sent.
+
+Reported by Kevin Adams in the review of #1674.
+
+Assisted-by: Claude Opus 5.6
+Signed-off-by: David Doane <drake3d@yahoo.com>
+---
+ .../kernel/bus_managers/spi/SPIDevice.cpp     | 33 ++++++++++++++++---
+ .../kernel/bus_managers/spi/SPIPrivate.h      |  7 ++++
+ 2 files changed, 35 insertions(+), 5 deletions(-)
+
+diff --git a/src/add-ons/kernel/bus_managers/spi/SPIDevice.cpp b/src/add-ons/kernel/bus_managers/spi/SPIDevice.cpp
+index ae33e8ab42..8ae724a19c 100644
+--- a/src/add-ons/kernel/bus_managers/spi/SPIDevice.cpp
++++ b/src/add-ons/kernel/bus_managers/spi/SPIDevice.cpp
+@@ -24,7 +24,14 @@ SPIDevice::GetConfig(spi_device_config* config)
+ {
+ 	if (config == NULL)
+ 		return B_BAD_VALUE;
++
++	status_t status = fBus->Lock();
++	if (status != B_OK)
++		return status;
++
+ 	*config = fConfig;
++
++	fBus->Unlock();
+ 	return B_OK;
+ }
+ 
+@@ -37,19 +44,35 @@ SPIDevice::SetConfig(const spi_device_config* config)
+ 		return B_BAD_VALUE;
+ 	}
+ 
++	// A message uses fConfig for as long as it holds the bus.
++	status_t status = fBus->Lock();
++	if (status != B_OK)
++		return status;
++
+ 	// The chip select is wired; a driver cannot move to another one.
+-	if (config->chip_select != fConfig.chip_select)
+-		return B_NOT_ALLOWED;
++	if (config->chip_select == fConfig.chip_select)
++		fConfig = *config;
++	else
++		status = B_NOT_ALLOWED;
+ 
+-	fConfig = *config;
+-	return B_OK;
++	fBus->Unlock();
++	return status;
+ }
+ 
+ 
+ status_t
+ SPIDevice::Transfer(const spi_transfer* transfers, size_t count)
+ {
+-	return fBus->Transfer(&fConfig, transfers, count);
++	// Hold the bus from before fConfig is read, so that SetConfig() cannot
++	// change it under a message that waits for the bus or is running.
++	status_t status = fBus->AcquireBus();
++	if (status != B_OK)
++		return status;
++
++	status = fBus->Transfer(&fConfig, transfers, count);
++
++	fBus->ReleaseBus();
++	return status;
+ }
+ 
+ 
+diff --git a/src/add-ons/kernel/bus_managers/spi/SPIPrivate.h b/src/add-ons/kernel/bus_managers/spi/SPIPrivate.h
+index 1511e81d8b..60a9f91ef3 100644
+--- a/src/add-ons/kernel/bus_managers/spi/SPIPrivate.h
++++ b/src/add-ons/kernel/bus_managers/spi/SPIPrivate.h
+@@ -77,6 +77,13 @@ public:
+ 			status_t			AcquireBus();
+ 			void				ReleaseBus();
+ 
++			// Only the lock, without the controller's hooks. Do not call
++			// AcquireBus() or Transfer() while holding just this.
++			status_t			Lock()
++									{ return recursive_lock_lock(&fLock); }
++			void				Unlock()
++									{ recursive_lock_unlock(&fLock); }
++
+ private:
+ 			status_t			fStatus;
+ 			device_node*		fNode;
+-- 
+2.98.0
 
