@@ -90,7 +90,9 @@ struct exfat_super_block {
 #define EXFAT_CLUSTER_END				0xffffffff
 #define EXFAT_ENTRY_ATTRIB_SUBDIR		0x10
 
-#define EXFAT_ENTRY_FLAG_CONTIGUOUS		0x3
+// "NoFatChain": the clusters follow each other and the FAT is not used. Bit 0,
+// "AllocationPossible", is set for every file that has clusters.
+#define EXFAT_ENTRY_FLAG_CONTIGUOUS		0x2
 
 #define EXFAT_FILENAME_MAX_LENGTH		512
 
