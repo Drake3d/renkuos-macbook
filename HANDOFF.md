@@ -958,6 +958,28 @@ again (the test copies are gone with the 2026-11-26 image).
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
+## Checking file systems that are not BFS (idea, not started)
+
+Read in the tree on 2026-12-22, nothing tested:
+- BFS replays its journal at mount, and checkfs works on it, mounted. It is
+  the only file system that offers checking or repairing.
+- FAT sets its "not clean" mark while mounted for writing; we found nothing
+  that looks at it at the next mount. No check, no repair.
+- exFAT is read-only and ignores the mark. PR #1309 (write support) keeps
+  a volume with the mark read-only.
+- Shutdown syncs, but we found no step that unmounts volumes, so a FAT
+  stick may stay marked after a normal shutdown. That has to be solved
+  first, or every shutdown would lead to a check or a warning.
+Possible steps, smallest first: unmount removable volumes at shutdown;
+a log line or notification when a marked volume is mounted; a check that
+only reports, for checkfs and DriveSetup; repair last, as it can lose data.
+Nobody has an open PR for this (searched 2026-12-22). Wait until #1309 and
+the unplug fixes below have landed, then look again.
+Related issues: #1448 (unplugging a USB disk during writes loses data on the
+boot disk as well; seen with BFS in QEMU; Coldfirex is fixing it in a chain
+of PRs), #1552 (forced unmount during writes can panic later), #1449 (above).
+Until those are fixed: always unmount before pulling a stick.
+
 ## Updating the MacBook without a new ISO (the "REPO" drive)
 
 Since 2026-12-21 a USB drive holds two local pkgman
@@ -1033,6 +1055,12 @@ update fails again: save the syslog (taken right after plugging in),
 `renku-repo.sh serve` shares the packages over the network, without USB, or
 try NEW FAT VOL renamed `REPO` (the MacBook's `file:///REPO/...` paths then
 stay the same).
+
+The stick showing up late (a minute or so, seen by the user on
+2026-12-22) is not a file system check: RenkuOS has none for exFAT. USB
+retries are more likely; RenkuOS issue #1449 describes "unable to set
+address: Operation timed out" on xHCI, with sticks that stay away. Not
+confirmed for ours: needs a syslog from such a moment.
 
 Package versions come from the last commit (`build/haiku-revision`). While
 a merge is not committed yet (it is committed only after the MacBook test),

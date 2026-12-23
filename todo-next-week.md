@@ -87,9 +87,6 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       pushed (2026-12-22).
 - [x] `50714db765` (SPI settings under the bus lock) tested
       (hrev60072_3771) and pushed (2026-12-22).
-- [ ] #1791 FAT: `boot x86_gcc2h` is red because the runner stalled while
-      installing QEMU; needs a rerun by someone with write access (asked
-      on the PR 2026-12-22).
 - [ ] #1813 sound PR: label, checks and Coldfirex's review ("Merge") done;
       wait for a write-access approval and 12akakor's second look.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
@@ -120,6 +117,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being
       built in its own repository (Drake3d/renku-backup).
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
+- [ ] Idea (the user's, 2026-12-22): check FAT and exFAT volumes that were
+      not unmounted cleanly, as BFS does. Not now: about 30 file system PRs
+      are open. See HANDOFF.md, "Checking file systems that are not BFS".
 
 ## APFS driver (kernel driver since 2026-12-19; PR waits for #1556)
 
