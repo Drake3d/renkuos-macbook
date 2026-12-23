@@ -1,6 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-22, late (KevinAdams05 approved the SPI lock #1674,
+Last updated 2026-12-23 (#1789, the Kaby Lake brightness fix, is merged;
+12akakor approved the sound PR #1813, which needs a write-access approval).
+2026-12-22, late (KevinAdams05 approved the SPI lock #1674,
 which needs one more approval; the fix for Kevin's note, `50714db765`, is
 tested on the MacBook and pushed; the REPO stick's checksum errors were an
 exFAT driver bug, fixed in `b975192953`, tested and pushed;
@@ -411,7 +413,8 @@ and did not show the crash; q35 showed exactly the same one.
   - Three small PRs, opened 2026-12-21 from the fork `Drake3d/Source`
     (worktree /Volumes/Source/pr-small; each one commit on main
     `4e920a21cf`; Kevin's reviewer and /renkuos-pr-review: no blockers):
-    1. #1789 `pr/intel-kbl-gt3-mobile` (`e47eda2f06`): 0x5926/0x5927 as
+    1. #1789 `pr/intel-kbl-gt3-mobile` (`e47eda2f06`), MERGED by
+       KevinAdams05 on 2026-12-23: 0x5926/0x5927 as
        KBYM. The `period == 0` guard was left out because #1438 has it;
        the PR says so. 0x5927 untested.
     2. #1790 `pr/pci-x86-ecam-headers` (`768976fe28`): ecam header
@@ -517,8 +520,13 @@ and did not show the crash; q35 showed exactly the same one.
          #1813 for it), and the test tone and dump stay, as they only run
          with `apple_test_tone` or `apple_debug` and let users send a
          useful syslog without a special build.
-       - Now waits for a write-access approval; 12akakor's "changes
-         requested" stays on the old commit until they look again.
+       - 12akakor approved `9d9abd918e` on 2026-12-23 (no write access).
+         They asked for the test of this code to be confirmed in the
+         description: done the same day (it ran on the MacBook, with the
+         headphones in and out while playing). Optional, not done: a
+         short playback test on another machine with HDA sound, as the
+         verb lock is used by every codec.
+       - Now waits only for a write-access approval.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.

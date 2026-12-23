@@ -87,8 +87,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       pushed (2026-12-22).
 - [x] `50714db765` (SPI settings under the bus lock) tested
       (hrev60072_3771) and pushed (2026-12-22).
-- [ ] #1813 sound PR: label, checks and Coldfirex's review ("Merge") done;
-      wait for a write-access approval and 12akakor's second look.
+- [ ] #1813 sound PR: label, checks, Coldfirex's review ("Merge") and
+      12akakor's approval (2026-12-23) done; only a write-access approval
+      is missing.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
@@ -107,8 +108,10 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       #1791 got the suggested dosfs_create check, pushed, reply posted.
 - [ ] #1791: waits for a maintainer to rerun `boot x86_gcc2h` (CI runner
       hung installing QEMU; rerun requested 2026-12-22).
-- [ ] #1789-#1791 wait for approvals; at the next main merge after they
-      land, take main's version of them.
+- [x] #1789 merged (2026-12-23).
+- [ ] #1790 and #1791 wait for approvals.
+- [ ] Next merge of RenkuOS main (43 merges ahead on 2026-12-23): take
+      main's version of #1789, and of the others once they land.
 - [ ] #1802 BFS small data follow-up (opened 2026-12-22): CI green,
       Coldfirex: no blockers, and their kernel tests (two VMs, a laptop,
       stress runs) all pass; waits for approvals (two, as a §4 path).
