@@ -2,7 +2,8 @@
 
 Last updated 2026-12-22, late (KevinAdams05 approved the SPI lock #1674,
 which needs one more approval; the fix for Kevin's note, `50714db765`, is
-tested on the MacBook and pushed; the REPO stick erased a third time;
+tested on the MacBook and pushed; the REPO stick's checksum errors were an
+exFAT driver bug, fixed in `b975192953`, tested and pushed;
 before that: sound PR #1813 opened for the CS8409, after two
 reviews and fixes, tested on the MacBook; label added by KevinAdams05,
 12akakor's requests done, a bad rewrite caught by Coldfirex and fixed,
@@ -119,9 +120,12 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     12akakor's review of #1813 (below). Tested on the MacBook
     (hrev60072_3770): sound works, and `apple_amp_volume 0` is ignored
     with its message in the syslog. Pushed.
-    Then `50714db765`, the tip: an SPI device's settings change only under
+    Then `50714db765`: an SPI device's settings change only under
     the bus lock (Kevin's note on #1674, below). Tested on the MacBook
     (hrev60072_3771): keyboard and trackpad work. Pushed.
+    Then `b975192953`, the tip: the exFAT driver reads split files
+    correctly (see "Updating the MacBook without a new ISO"). Tested on
+    the MacBook (hrev60072_3772). Pushed.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -950,6 +954,7 @@ again (the test copies are gone with the 2026-11-26 image).
 - changed-files.txt: every existing RenkuOS file we changed, with line
   counts, grouped by feature.
 - codycam-settings-plan.md: shelved plan for CodyCam's settings window.
+- exfat-test/: the scripts that showed the exFAT driver bug.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
@@ -978,8 +983,8 @@ on 2026-12-21:
   only a warning; the FAT driver mounts anyway.
 - exFAT again: published, checked after a remount (all 19 packages match,
   fsck clean), then mounted on the MacBook and `pkgman update` worked.
-So the stick or its USB link is suspect, not the format or RenkuOS's FAT
-driver; failures came and went, and one success proves little.
+The stick or its USB link was the suspect then; the checksum errors turned
+out to be the exFAT driver (below).
 
 On 2026-12-22 the MacBook again got a checksum error on the haiku package
 (pkgman refused it; nothing was installed), while the file on the stick
@@ -995,14 +1000,39 @@ The same evening build 3770 gave a checksum error again, while every file
 on the stick matched the build on this Mac. Erased once more (README,
 script and `dock_local` saved and put back), Spotlight indexing turned off
 on the stick (it blocked unmounting), republished, 21/21 checked after a
-remount; then the update worked. Build 3771 gave errors on the MacBook
-once more, again with every file on the stick correct on this Mac; erased
-and republished, and the update worked. That makes the MacBook's USB
-reading of this stick a likely suspect, not proven. If it fails again:
-`renku-repo.sh serve` shares the packages over the network, without USB;
-also save the syslog (taken right after
-plugging in), and try NEW FAT VOL renamed `REPO` (the MacBook's
-`file:///REPO/...` paths then stay the same).
+remount; then the update worked. Build 3771 gave errors once more, with the
+same pattern.
+
+The cause of the checksum errors, found and fixed on 2026-12-22 in
+`b975192953`: a bug in RenkuOS's exFAT driver, not the stick or its USB
+link. exfat.h tested the stream entry's flags with 0x3, but bit 0 is set for
+every file that has clusters; only bit 1 (0x2, "NoFatChain") means that the
+file is in one piece. So a file in several pieces was read as if it were in
+one, and gave other files' data from the second piece on. Right after an
+erase every file is in one piece; publishing over old packages leaves split
+ones. Checked three ways:
+- Four publishes on a disk image of the stick's size: 0, 2, 10 and 4
+  packages were laid out so that the old driver misreads them, the haiku
+  package in the last three.
+- The driver itself in exfat_shell on the M1 Mac: 13 of 13 split files wrong
+  before the fix, all right after it.
+- On the MacBook: split test files on the stick failed `sha256sum -c` before
+  the update and were all OK after it (hrev60072_3772).
+So the stick needs no erase before a publish any more, as long as the
+MacBook runs 3772 or later. An older build, or an official RenkuOS image
+without the fix, needs a freshly erased stick. RenkuOS `main` still has the
+bug; 12akakor's open PR #1309 (exFAT write support, approved by KevinAdams05)
+has the same fix. No PR of ours unless that one stalls; take main's version
+at the merge. The tools are in exfat-test/ here: scan.py lists the files of
+an unmounted exFAT image (read only) that the old driver misreads, mk.sh
+makes split test files (they appear only after a remount).
+
+The USB errors in the syslog from the FAT32 days, and the stick not showing
+up when plugged in while running, are separate and not explained. If the
+update fails again: save the syslog (taken right after plugging in),
+`renku-repo.sh serve` shares the packages over the network, without USB, or
+try NEW FAT VOL renamed `REPO` (the MacBook's `file:///REPO/...` paths then
+stay the same).
 
 Package versions come from the last commit (`build/haiku-revision`). While
 a merge is not committed yet (it is committed only after the MacBook test),

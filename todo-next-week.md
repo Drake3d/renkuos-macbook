@@ -96,10 +96,11 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
       the driver assumes one CS8409 (promised to Coldfirex).
-- [ ] Watch the REPO stick (erased again as exFAT 2026-12-22, three times, after
-      bad reads on the MacBook; if it does not show up, unplug, restart, plug in after
-      start-up; if a checksum error returns, use `renku-repo.sh serve`).
-      If it fails again, save the syslog and try NEW FAT VOL.
+- [x] REPO stick checksum errors: an exFAT driver bug, fixed in
+      `b975192953`, tested (hrev60072_3772) and pushed (2026-12-22). No
+      erase needed before a publish any more.
+- [ ] #1309 (12akakor, exFAT write support) has the same fix: when it is
+      merged, take main's version. If it stalls, offer the one-line fix.
 - [x] `dock_local` rebuilt on REPO with Dock 1.0.0~beta4-1 (2026-12-22).
 - [ ] From now on: after each build, publish it to the REPO drive and
       update the MacBook with `pkgman update` (HANDOFF.md).
