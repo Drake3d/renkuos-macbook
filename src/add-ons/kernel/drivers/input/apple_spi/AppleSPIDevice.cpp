@@ -575,12 +575,14 @@ AppleSPIDevice::_WriteMessage(uint8 device, uint16 type,
 	apple_spi_put_le16(packet + APPLE_SPI_PACKET_SIZE - 2,
 		apple_spi_crc16(packet, APPLE_SPI_PACKET_SIZE - 2));
 
-	// The device answers a write with a short status, after a pause with
-	// chip select released; the reply proper comes later, with the GPE.
+	// The device answers a write with a short status, after a pause; the
+	// reply proper comes later, with the GPE. Chip select has to stay
+	// asserted in between: on a MacBookPro14,1, releasing it before the
+	// status is read garbled most answers, however long the pause.
 	spi_transfer transfers[3] = {
 		{ NULL, NULL, 0, fCSDelay, false },
 		{ packet, NULL, APPLE_SPI_PACKET_SIZE, APPLE_SPI_WRITE_STATUS_DELAY,
-			true },
+			false },
 		{ NULL, fWriteStatus, APPLE_SPI_STATUS_SIZE, 0, false },
 	};
 
