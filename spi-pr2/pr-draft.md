@@ -1,5 +1,3 @@
-DRAFT. #1674 is merged. Before opening: find the cause of the garbled keyboard light answers in the 2026-12-23 stress run (HANDOFF.md), rebase, and update the stress run result below.
-
 Title: pch_spi: add a driver for Intel LPSS SPI controllers (2/4: MacBook SPI keyboard and trackpad)
 
 ---
@@ -10,9 +8,10 @@ Adds a driver for the general purpose SPI ports of Intel Sunrise Point and Union
 - Apple's firmware leaves `SpiSerialBus` out and gives the settings as `_DSM` properties. An Apple device right below the controller is therefore taken without it, and its driver reads the properties.
 - Transfers are programmed I/O with the FIFO polled. There are no interrupts and no DMA. The bus manager's lock (#1674) serializes them.
 - A separate commit closes a gap Kevin Adams found in the review of #1674: `SetConfig()` changed a device's settings without the bus lock, so a message waiting for the bus could use half changed settings. Reading, changing and using them now all happen under the lock.
+- Chip select is released at the polarity of the device before each message, and only after the port has finished its last word.
 - Chip selects other than 0, LSB-first transfers and speeds below what the port can divide down to are refused.
 
-It is ~930 lines, as one new driver in its own directory, plus four lines to build and package it, and ~35 lines in the bus manager. Splitting it would leave parts that do nothing on their own.
+It is ~1,000 changed lines: one new driver in its own directory (~960), four lines to build and package it, and ~40 lines in the bus manager. That is just over the size limit. Splitting it would leave parts that do nothing on their own, so I ask for the `oversize-approved` label.
 
 ## Who is affected
 
@@ -21,11 +20,12 @@ The driver ships in the system package for x86 and x86_64, so it also loads on o
 ## How this was tested
 
 - **Hardware:** MacBookPro14,1 (2017, 13"), SPI controller PCI 8086:9d2a, with the Apple keyboard and trackpad (ACPI APP000D) on it, using the driver of part 3. Boots and works normally.
-- **Stress run** on the same machine: 5 minutes each idle, with 8 busy loops on its 4 logical CPUs, and with the same plus constant disk I/O, while typing and using the trackpad. No timeouts, overruns or bad packets in the syslog in any phase. At boot, the input driver (part 3, not in this PR) logs one unexpected status and two dropped packets while it sets the device up; it did so before these changes too, and recovers.
-- **Settings under the lock:** the stress run is from before that commit. With it, the keyboard and trackpad work normally on the MacBookPro14,1. The bus manager's code was also run on a Mac against a stub controller, with two threads sending and one changing settings: ThreadSanitizer reports a data race before the commit and none after it.
-- **Other machines:** a Dell Inspiron 5559 (Skylake) boots the same image and works normally. Its syslog was not checked, so it is not known whether it has one of these ports enabled.
-- **Build:** x86_64 `@nightly-anyboot`, with the driver in the system package. Not built locally for x86_gcc2h, which relies on this PR's CI.
-- **Not covered:** only the 9d2a port was tested. The other five PCI IDs, word sizes other than 8 bits and more than one peripheral on a bus were not.
+- **Stress run** on the same machine, with exactly this code in a build of `main` (f3caf70166) that also has the part 3 driver: 5 minutes each idle, with 8 busy loops on its 4 logical CPUs, and with the same plus constant disk I/O, while typing and using the trackpad. No timeouts, receive overruns, failed transfers or bad packets in any phase, and no panic.
+- **Known, in the part 3 driver (not in this PR):** outside the stress run, that driver logs an "unexpected status" for many commands and a few dropped packets, for example at boot. The keyboard still replies to the commands. The cause is that driver's own request to release chip select between a command and reading its status. In a test build that kept chip select asserted there, the status was right 109 times out of 109; with chip select released, all ten combinations of delays tried gave wrong answers. Part 3 will come with that fixed.
+- **Settings under the lock:** the stress run includes that commit. The bus manager's code was also run on a Mac against a stub controller, with two threads sending and one changing settings: ThreadSanitizer reports a data race before the commit and none after it.
+- **Other machines:** a Dell Inspiron 5559 (Skylake) booted an image with an earlier revision of this driver and worked normally. Its syslog was not checked, so it is not known whether it has one of these ports enabled.
+- **Build:** x86_64 `@nightly-anyboot` of this branch alone, with the driver in the system package. The image boots in QEMU (q35, UEFI), which has no such port. Not built locally for x86_gcc2h, which relies on this PR's CI.
+- **Not covered:** only the 9d2a port was tested. The other five PCI IDs, word sizes other than 8 bits, active high chip selects, devices described by `SpiSerialBus` (the MacBook uses Apple's `_DSM` properties) and more than one peripheral on a bus were not.
 
 ## Provenance
 

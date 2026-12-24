@@ -66,9 +66,9 @@ phase cpu+disk
 stop_load
 sleep 3
 
-cat /var/log/syslog.old /var/log/syslog > "$out/syslog.txt" 2>/dev/null
+cat /var/log/syslog.1 /var/log/syslog > "$out/syslog.txt" 2>/dev/null
 
-errors='transfer timed out|receive overrun|read failed|write failed|no reply to command|dropped bad|unexpected status|bad trackpad report|short trackpad report'
+errors='still busy|transfer timed out|receive overrun|read failed|write failed|no reply to command|dropped bad|unexpected status|bad trackpad report|short trackpad report'
 {
 	cat "$out/system.txt"
 	for p in idle cpu cpu+disk; do

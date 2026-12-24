@@ -1,4 +1,4 @@
-From e0f152a81a6f9e69c9196043e22ca01f55640cb6 Mon Sep 17 00:00:00 2001
+From 17bbf8e5f2bffb6dfb318da858e114c0615be107 Mon Sep 17 00:00:00 2001
 From: David Doane <drake3d@yahoo.com>
 Date: Fri, 18 Dec 2026 19:33:13 -0700
 Subject: [PATCH 1/2] pch_spi: add a driver for Intel LPSS SPI controllers
@@ -28,17 +28,17 @@ The driver lives in drivers/spi, which the device manager already
 searches for PCI class 0x11/0x80, so no kernel change is needed.
 
 Assisted-by: Claude Opus 5.5
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Assisted-by: Claude Opus 5.6
 Signed-off-by: David Doane <drake3d@yahoo.com>
 ---
  build/jam/packages/Haiku                      |   3 +
  src/add-ons/kernel/busses/Jamfile             |   1 +
  src/add-ons/kernel/busses/spi/Jamfile         |   3 +
  src/add-ons/kernel/busses/spi/pch/Jamfile     |  14 +
- src/add-ons/kernel/busses/spi/pch/pch_spi.cpp | 593 ++++++++++++++++++
- src/add-ons/kernel/busses/spi/pch/pch_spi.h   | 110 ++++
+ src/add-ons/kernel/busses/spi/pch/pch_spi.cpp | 631 ++++++++++++++++++
+ src/add-ons/kernel/busses/spi/pch/pch_spi.h   | 110 +++
  .../kernel/busses/spi/pch/pch_spi_pci.cpp     | 205 ++++++
- 7 files changed, 929 insertions(+)
+ 7 files changed, 967 insertions(+)
  create mode 100644 src/add-ons/kernel/busses/spi/Jamfile
  create mode 100644 src/add-ons/kernel/busses/spi/pch/Jamfile
  create mode 100644 src/add-ons/kernel/busses/spi/pch/pch_spi.cpp
@@ -46,10 +46,10 @@ Signed-off-by: David Doane <drake3d@yahoo.com>
  create mode 100644 src/add-ons/kernel/busses/spi/pch/pch_spi_pci.cpp
 
 diff --git a/build/jam/packages/Haiku b/build/jam/packages/Haiku
-index 91023d0324..7ba9cdad44 100644
+index e7f886d9da..2e219a6fa0 100644
 --- a/build/jam/packages/Haiku
 +++ b/build/jam/packages/Haiku
-@@ -184,6 +184,9 @@ AddNewDriversToPackage input :
+@@ -203,6 +203,9 @@ AddNewDriversToPackage input :
  	soc_buttons@x86,x86_64
  	virtio_input
  	;
@@ -60,10 +60,10 @@ index 91023d0324..7ba9cdad44 100644
  #	display_adapter@x86
  	;
 diff --git a/src/add-ons/kernel/busses/Jamfile b/src/add-ons/kernel/busses/Jamfile
-index f3d5bbe374..2cbce27a06 100644
+index 09af6e9383..c152166892 100644
 --- a/src/add-ons/kernel/busses/Jamfile
 +++ b/src/add-ons/kernel/busses/Jamfile
-@@ -7,5 +7,6 @@ SubInclude HAIKU_TOP src add-ons kernel busses mmc ;
+@@ -8,5 +8,6 @@ SubInclude HAIKU_TOP src add-ons kernel busses mmc ;
  SubInclude HAIKU_TOP src add-ons kernel busses pci ;
  SubInclude HAIKU_TOP src add-ons kernel busses random ;
  SubInclude HAIKU_TOP src add-ons kernel busses scsi ;
@@ -101,10 +101,10 @@ index 0000000000..803520ca43
 +;
 diff --git a/src/add-ons/kernel/busses/spi/pch/pch_spi.cpp b/src/add-ons/kernel/busses/spi/pch/pch_spi.cpp
 new file mode 100644
-index 0000000000..e98fdeff30
+index 0000000000..ea28282ec5
 --- /dev/null
 +++ b/src/add-ons/kernel/busses/spi/pch/pch_spi.cpp
-@@ -0,0 +1,593 @@
+@@ -0,0 +1,631 @@
 +/*
 + * Copyright 2026, RenkuOS Contributors.
 + * Distributed under the terms of the MIT License.
@@ -152,18 +152,21 @@ index 0000000000..e98fdeff30
 +}
 +
 +
-+static void
++//!	Returns whether this changed the level of the line.
++static bool
 +set_chip_select(pch_spi_info* bus, const spi_device_config* config,
 +	bool assert)
 +{
 +	// The line is active low unless the device says otherwise.
 +	bool high = assert == ((config->mode & SPI_CS_HIGH) != 0);
-+	uint32 value = read32(bus, PCH_LPSS_CS_CONTROL) | LPSS_CS_SW_MODE;
++	uint32 oldValue = read32(bus, PCH_LPSS_CS_CONTROL);
++	uint32 value = oldValue | LPSS_CS_SW_MODE;
 +	if (high)
 +		value |= LPSS_CS_HIGH;
 +	else
 +		value &= ~LPSS_CS_HIGH;
 +	write32(bus, PCH_LPSS_CS_CONTROL, value);
++	return ((oldValue ^ value) & LPSS_CS_HIGH) != 0;
 +}
 +
 +
@@ -213,6 +216,12 @@ index 0000000000..e98fdeff30
 +	if ((config->mode & SPI_CPHA) != 0)
 +		sscr1 |= SSCR1_SPH;
 +
++	// The line is still at the released level of the last device, or the one
++	// from init_bus(). If this device has the other polarity, that selects
++	// it: release it first, so that its message starts with an edge.
++	if (set_chip_select(bus, config, false))
++		spin(10);
++
 +	// The port must be disabled while it is reconfigured.
 +	write32(bus, PCH_SSP_SSCR0, sscr0 & ~SSCR0_SSE);
 +	write32(bus, PCH_SSP_SSCR1, sscr1);
@@ -231,6 +240,30 @@ index 0000000000..e98fdeff30
 +		"mode %u\n", divider, bus->clock / divider, config->bits_per_word,
 +		config->mode);
 +	return B_OK;
++}
++
++
++//!	Waits until the port is done with the last word: it may arrive in the
++//	receive FIFO before its last clock is over.
++static void
++wait_until_idle(pch_spi_info* bus, const spi_device_config* config)
++{
++	// No more than a word can be left on the wire. The port may run slower
++	// than asked, see configure_port().
++	uint32 speed = min_c(config->speed_hz, bus->clock);
++	bigtime_t deadline = system_time() + 10
++		+ (bigtime_t)config->bits_per_word * 1000000 / speed;
++	while (true) {
++		// Take the time first, see pio_transfer().
++		bigtime_t now = system_time();
++		if ((read32(bus, PCH_SSP_SSSR) & SSSR_BSY) == 0)
++			return;
++		if (now > deadline) {
++			// All words are in, so the message is still good.
++			ERROR("port still busy after the last word\n");
++			return;
++		}
++	}
 +}
 +
 +
@@ -308,6 +341,7 @@ index 0000000000..e98fdeff30
 +		}
 +	}
 +
++	wait_until_idle(bus, config);
 +	return B_OK;
 +}
 +
@@ -362,6 +396,7 @@ index 0000000000..e98fdeff30
 +struct spi_crs {
 +	bool				found;
 +	spi_device_config	config;
++	acpi_handle			device;		// the device the resource belongs to
 +	acpi_handle			controller;
 +	char				source[64];	// the controller as the resource names it
 +};
@@ -412,7 +447,9 @@ index 0000000000..e98fdeff30
 +	crs->source[0] = '\0';
 +	if (spi.ResourceSource.StringPtr != NULL) {
 +		strlcpy(crs->source, spi.ResourceSource.StringPtr, sizeof(crs->source));
-+		gACPI->get_handle(NULL, spi.ResourceSource.StringPtr, &crs->controller);
++		// The name may be relative to the device.
++		gACPI->get_handle(crs->device, spi.ResourceSource.StringPtr,
++			&crs->controller);
 +	}
 +
 +	return AE_OK;
@@ -453,6 +490,7 @@ index 0000000000..e98fdeff30
 +	}
 +
 +	spi_crs crs = {};
++	crs.device = object;
 +	status_t status = gACPI->walk_resources(object, (ACPI_STRING)"_CRS",
 +		parse_crs, &crs);
 +	if (status != B_OK || !crs.found) {
@@ -1029,7 +1067,7 @@ index 0000000000..2a5ccbd0ef
 2.98.0
 
 
-From 915820b9d2e0271bb30bc7e3c89ab5133941e799 Mon Sep 17 00:00:00 2001
+From eb854611bcff3559f411f2669aa257643b03633d Mon Sep 17 00:00:00 2001
 From: David Doane <drake3d@yahoo.com>
 Date: Tue, 22 Dec 2026 19:16:12 -0700
 Subject: [PATCH 2/2] spi: change a device's settings only under the bus lock

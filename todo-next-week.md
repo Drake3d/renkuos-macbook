@@ -55,8 +55,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       - #4 Wi-Fi on a Raspberry Pi (needs a Pi), or
       - offering more fixes to RenkuOS (allowed since 2026-12-02; the EFI
         SMP fix #885, fs_shell #930 and SPI part 1 #928 are merged; the
-        SPI lock #1674 is merged; the battery #939 is closed, waiting for another PR; next: SPI
-        part 2 (see spi-pr2/); the FAT read-only fix is #1791; see "Other
+        SPI lock #1674 is merged; the battery #939 is closed, waiting for another PR; SPI
+        part 2 is open as #1961; the FAT read-only fix is #1791; see "Other
         people's PRs" in HANDOFF.md first; leave the x86-only CI commit
         796182f59a out)
 - [ ] New image from `macbook` at the end of the week if anything
@@ -69,9 +69,13 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] #1674 SPI lock merged (2026-12-23).
 - [x] Stress run with the settings fix (2026-12-23, hrev60072_4020): the bus
       is clean, 2 garbled answers to the keyboard light command.
-- [ ] Find the cause of those answers: short test on battery, plugged in, and
-      while plugging in and out, with the keyboard light changing.
-- [ ] SPI part 2: then rebase `pch-spi` on main, review, ask the user, open.
+- [x] Cause of those answers found and fixed (`8311c3da5e`): 0 garbled in 700
+      on the MacBook (hrev60072_4022, 2026-12-23), pushed.
+- [x] SPI part 2 rebased, reviewed, fixed, tested (hrev60072_4021) and opened
+      as #1961 (2026-12-23).
+- [ ] #1961 needs the `oversize-approved` label and two approvals.
+- [ ] SPI part 3 (keyboard and trackpad driver) once #1961 is merged; include
+      `8311c3da5e`.
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
       then merge `main`, build from scratch and test with IPv6 on. Until
       then the MacBook stays on IPv4.
@@ -113,15 +117,16 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       requests (no Co-Authored-By, a FAT32 run on the MacBook) done, pushed
       and answered (2026-12-23). The approval survived the push.
 - [x] #1789 merged (2026-12-23).
-- [ ] #1791 needs a second approval (§4), #1790 its approvals.
-- [ ] #1790 and #1802: remove the Co-Authored-By line, with the user's yes.
+- [ ] #1791, #1790 and #1802 have one approval each and green checks; they may
+      need a second one (§4). They wait for a maintainer to merge.
+- [x] #1790 and #1802: the Co-Authored-By line stays (the user, 2026-12-23).
 - [x] `f3b093b853` (RenkuOS `f3caf70166`) built, installed from the REPO stick
       (hrev60072_4020), tested and pushed (2026-12-23).
 - [ ] Next merge of RenkuOS main: take main's version of #1791 and the others
       once they land.
 - [ ] #1802 BFS small data follow-up (opened 2026-12-22): CI green,
       Coldfirex: no blockers, and their kernel tests (two VMs, a laptop,
-      stress runs) all pass; waits for approvals (two, as a §4 path).
+      stress runs) all pass; approved by DruSatori 2026-12-23.
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being

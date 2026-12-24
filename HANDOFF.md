@@ -1,10 +1,11 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-23, evening (the SPI lock #1674 is merged; RenkuOS main
-`f3caf70166` merged, tested on the MacBook and pushed as `f3b093b853`;
-#1791 tested on the MacBook and updated, approved, needs a second approval;
-the sound PR #1813 is approved and waits for a maintainer to merge; SPI
-part 2 waits for a look at garbled keyboard light answers).
+Last updated 2026-12-23, night (SPI part 2 is open as #1961 and needs the
+`oversize-approved` label and two approvals; the garbled keyboard answers
+are solved, fixed in `8311c3da5e`, tested on the MacBook and pushed).
+That evening: the SPI lock #1674 merged; RenkuOS main `f3caf70166` merged,
+tested on the MacBook and pushed as `f3b093b853`; #1791, #1790, #1802 and
+#1813 have one approval each and green checks, and wait for a maintainer.
 Earlier that day: #1789, the Kaby Lake brightness fix, merged.
 2026-12-22, late (KevinAdams05 approved the SPI lock #1674,
 which needs one more approval; the fix for Kevin's note, `50714db765`, is
@@ -133,7 +134,7 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     correctly (see "Updating the MacBook without a new ISO"). Tested on
     the MacBook (hrev60072_3772). Pushed.
     Then RenkuOS `main` `f3caf70166` (87 merges) was merged:
-    `f3b093b853` (2026-12-23), the tip. Conflicts in spi.h and
+    `f3b093b853` (2026-12-23). Conflicts in spi.h and
     intel_extreme's mode.cpp, both taken from main (#1674 and #1789 are
     in it). The FAT driver is main's plus the exact change of #1791. New
     from RenkuOS among others: Apple Fn keys (#1437), touchpad (#1435),
@@ -142,6 +143,10 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     q35/UEFI check passed, installed on the MacBook with pkgman
     (hrev60072_4020): it restarted fine, the FAT32 checks and the SPI
     stress run were done on it. Pushed after that test.
+    Then two SPI fixes, the second is the tip: `7386a7f6e3` (pch_spi:
+    three review findings; stress run on hrev60072_4021 clean) and
+    `8311c3da5e` (apple_spi: the garbled answers, see SPI part 2 below;
+    hrev60072_4022). Both tested on the MacBook and pushed 2026-12-23.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -365,49 +370,40 @@ downloading Xcode again, opening it and accepting the license fixed it.
          in SYSTEM_ADD_ONS_BUS_MANAGERS in images/definitions/minimum so
          CI compiles it).
       Then #1674, the bus lock (below).
-      2. pch_spi controller (~930 lines): #1674 is merged, so it can go
-         once it is rebased on main and the garbled answers seen in the
-         stress run of 2026-12-23 are understood (below). Two commits on top of the lock, branch `pch-spi` in
-         `/Volumes/Source/pr-work` on the M1 Mac (not pushed); the same
-         two are in spi-pr2/pch-spi.patch here (`git am` it on `main`). The second, `915820b9d2`, is new since 2026-12-22:
-         SetConfig() changed a device's settings without the bus lock, so
-         a message waiting for the bus could use half changed ones (found
-         by Kevin in the review of #1674). Checked with a race test on the
-         M1 Mac: the real bus code, a stub controller, two senders and one
-         thread changing settings; ThreadSanitizer reports a race before
-         it and none after. Keyboard and trackpad work on the MacBook. The
-         code review below is from before it.
-         Stress run repeated with it on 2026-12-23 (hrev60072_4020, 3 x 5
-         minutes): no timeout, overrun or panic, nothing noticed by the
-         user. Idle and CPU load: 0 error lines. CPU and disk load: 2, both
-         "apple_spi: command 0xb051: unexpected status" (keyboard light):
-         `ac 27 68 80` and `9c 17 e5 f8` instead of `ac 27 68 d5`. The
-         retries read wrong too, but the keyboard then replied normally.
-         The same errors appear at start-up, and were in the start-up part
-         of the 2026-12-18 log. The user plugged in the charger during the
-         run; the syslog has `acpi_ac: status 1` right before the two
-         errors (no times in the log, so how close is unknown). Cause
-         unknown: the timing of the status read in apple_spi, or pch_spi.
-         Next: a short test on battery, plugged in, and while plugging in
-         and out, with the keyboard light changing. Do this before opening
-         part 2.
-         First commit: Reviewed with renkuos-code-reviewer: no blockers;
-         its findings and ours are fixed (timeouts under load, an overrun
-         of the _CID list, a check that the controller answers, no scan
-         below absent ACPI devices, _DSM fallback for Apple devices only).
-         Left alone: an active-high chip select is asserted from init
-         until the first message ends; nothing known needs it.
-         `busses/` is a high-risk path in REVIEW.md: 2 approvals, real
-         hardware, a stress run and a revert plan; all in
-         spi-pr2/pr-draft.md. Stress run (spi-pr2/stress-run.sh, run on
-         the MacBook from the USB drive): 3 x 5 minutes idle, CPU load,
-         CPU and disk load, 0 SPI errors. The PR text is complete. The
-         clock, reset and chip select registers (0x200, 0x204, 0x224) and
-         their bits match Intel's 7th/8th Gen U/Y I/O datasheet, volume 2,
-         rev. 005, sections 12.3.1, 12.3.2 and 12.3.8 (pages 658-664);
-         the desktop chipsets' datasheets were not checked. The PCI IDs
-         match pci.ids.
-      3. apple_spi driver (`5bae97f079` with `1212c00b37` and the
+      2. pch_spi controller: OPEN as #1961 since 2026-12-23, fork branch
+         `pr/pch-spi`, head `eb854611bc`, 1,007 lines. All builds and
+         boots pass, x86_gcc2h too. The policy check is red only for the
+         size: it needs the `oversize-approved` label, which the PR text
+         asks for. High-risk path (`busses/`): two approvals. The local
+         branch is `pch-spi` in /Volumes/Source/pr-work on the M1 Mac; the
+         patch and the PR text are in spi-pr2/. Two commits:
+         `17bbf8e5f2`, the driver, and `eb854611bc`, SetConfig() changes a
+         device's settings only under the bus lock (found by Kevin in the
+         review of #1674; a race test with ThreadSanitizer reports a race
+         before it and none after).
+         Kevin's reviewer: no blockers. Three findings, all fixed: chip
+         select is released at the device's own polarity before the port is
+         set up; the driver waits, for a bounded time, until the port is no
+         longer busy after the last word; ACPI names are looked up relative
+         to the device. /renkuos-pr-review found no blockers either.
+         Stress run with exactly this code (hrev60072_4021, 3 x 5 minutes:
+         idle, CPU, CPU and disk): 0 SPI errors.
+         Not tested: the other five PCI IDs, devices described by
+         SpiSerialBus, active high chip selects, more than one device on a
+         bus. Registers 0x200, 0x204 and 0x224 match Intel's 7th/8th Gen
+         U/Y I/O datasheet, volume 2, rev. 005, sections 12.3.1, 12.3.2 and
+         12.3.8; the desktop chipsets' datasheets were not checked.
+         The garbled answers ("unexpected status" in the syslog), SOLVED:
+         apple_spi released chip select between a command and reading its
+         status. Not the cause: the charger, load, the trackpad, or
+         pch_spi. Light test on 4020: 328 garbled answers in 700 switches,
+         at a similar rate in every part. Timing test on 4021: with chip
+         select kept asserted 109 of 109 right; released, 80 of 110 at best
+         and 0 for eight of the ten delays tried. Fixed in `8311c3da5e`
+         (`cs_change` false for that transfer). Light test on 4022: 0
+         garbled and 0 dropped in 700. The scripts are in spi-tests/.
+      3. apple_spi driver, after #1961 is merged, with the fix
+         `8311c3da5e` (`5bae97f079` with `1212c00b37` and the
          driver parts of later commits, ~2,450 lines).
       4. Backlight (`6cd5e7ad96`), media keys (`4831765610`,
          `34b2656f58`), media_keys filter (`063b42ca33`, `c9340c97f7`,
@@ -590,9 +586,10 @@ downloading Xcode again, opening it and accepting the license fixed it.
     approval from a write-access account. Don't push to these branches
     without the user's yes: a push cancels approvals. `macbook` still has
     the older versions of these commits; at the merge after they land,
-    take main's version. The commits of #1790 and #1802 still have a
-    Co-Authored-By line, which reviewers object to: remove it with the
-    user's yes. New commits get only `Assisted-by:`.
+    take main's version. #1790 and #1802: approved by DruSatori on
+    2026-12-23, all checks green. Their commits still have a
+    Co-Authored-By line; the user decided to leave them as they are, unless
+    a reviewer asks. New commits get only `Assisted-by:`.
   - Order for what follows: SPI part 2 (see above); SPI
     part 3 once part 2 merges and RenkuOS answers the user's question
     about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
@@ -619,9 +616,9 @@ downloading Xcode again, opening it and accepting the license fixed it.
 - Before preparing a PR, check RenkuOS's open PRs for the same files and
   hardware (see "Other people's PRs").
 - Commit only after the user has tested on the MacBook.
-- `git commit -s`, with the trailers
-  `Assisted-by: Claude Opus 5.5` and
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- `git commit -s`, with the trailer `Assisted-by:` naming the model, for
+  example `Assisted-by: Claude Opus 5.6`. No Co-Authored-By line, as
+  reviewers object to it.
 - Never commit Apple or Broadcom firmware; the user supplies it.
 - New code is MIT with SPDX lines. Linux drivers (GPL) are used for facts
   only, never code; each file names its sources. Exception: the new
@@ -1007,8 +1004,11 @@ again (the test copies are gone with the 2026-11-26 image).
 - sound-cs8409-design.md: CS8409 audio design and provenance, the datasheet
   check (section 9) and what is missing (section 10).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
-- spi-pr2/: the SPI controller PR, see "Rules we work by" for what is left: the
-  patch, the PR text and the stress test script.
+- spi-pr2/: the SPI controller PR #1961 as opened: the patch and the PR text.
+- spi-tests/: tests for the SPI keyboard, run on the MacBook from a USB
+  drive. run.sh (with count.sh and capslight.c, which has to be compiled
+  first) switches the caps lock light and counts garbled answers;
+  stress-run.sh is the 15 minute stress run.
 - apfs-pr/: in-kernel-plan.md (the current APFS direction); userland-plan.md
   (the version before it) and hold-and-talking-points.md (the review of the
   kernel driver), both kept for reference.
