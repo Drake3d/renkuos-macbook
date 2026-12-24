@@ -424,15 +424,33 @@ Journal::Journal(Volume* volume)
 
 Journal::~Journal()
 {
-	FlushLogAndBlocks();
-
-	recursive_lock_destroy(&fLock);
-	mutex_destroy(&fEntriesLock);
-
+	// Stop the log flusher first, it must not write the log while we clean up
 	sem_id logFlusher = fLogFlusherSem;
 	fLogFlusherSem = -1;
 	delete_sem(logFlusher);
 	wait_for_thread(fLogFlusher, NULL);
+
+	FlushLogAndBlocks();
+	if (fUnwrittenTransactions != 0) {
+		// Only a part of it may have fit into the log
+		FlushLogAndBlocks();
+	}
+
+	if (fUnwrittenTransactions != 0) {
+		// The last transaction could not be written, for example because the
+		// log is too small for it. The block cache must not be deleted while
+		// it is open.
+		FATAL(("dropping a transaction that could not be written!\n"));
+		cache_abort_transaction(fVolume->BlockCache(), fTransactionID);
+		fUnwrittenTransactions = 0;
+		fHasSubtransaction = false;
+
+		// This waits for pending notifications, which use the journal
+		fVolume->FlushDevice();
+	}
+
+	recursive_lock_destroy(&fLock);
+	mutex_destroy(&fEntriesLock);
 }
 
 
