@@ -55,8 +55,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       - #4 Wi-Fi on a Raspberry Pi (needs a Pi), or
       - offering more fixes to RenkuOS (allowed since 2026-12-02; the EFI
         SMP fix #885, fs_shell #930 and SPI part 1 #928 are merged; the
-        SPI lock #1674 is open; the battery #939 is closed, waiting for another PR; next: SPI
-        part 2 (ready, see spi-pr2/) once #1674 merges, then the FAT read-only fix; see "Other
+        SPI lock #1674 is merged; the battery #939 is closed, waiting for another PR; next: SPI
+        part 2 (see spi-pr2/); the FAT read-only fix is #1791; see "Other
         people's PRs" in HANDOFF.md first; leave the x86-only CI commit
         796182f59a out)
 - [ ] New image from `macbook` at the end of the week if anything
@@ -66,9 +66,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 
 - [x] Nightly: compiler images rebuilt, and the nightly passes again
       (HANDOFF.md, open item 9).
-- [ ] #1674 SPI lock: all checks pass, approved by KevinAdams05, needs a
-      second approval (kernel change). Once merged:
-      rebase `pch-spi`, rebuild, ask the user, open SPI part 2.
+- [x] #1674 SPI lock merged (2026-12-23).
+- [x] Stress run with the settings fix (2026-12-23, hrev60072_4020): the bus
+      is clean, 2 garbled answers to the keyboard light command.
+- [ ] Find the cause of those answers: short test on battery, plugged in, and
+      while plugging in and out, with the keyboard light changing.
+- [ ] SPI part 2: then rebase `pch-spi` on main, review, ask the user, open.
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
       then merge `main`, build from scratch and test with IPv6 on. Until
       then the MacBook stays on IPv4.
@@ -88,8 +91,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] `50714db765` (SPI settings under the bus lock) tested
       (hrev60072_3771) and pushed (2026-12-22).
 - [ ] #1813 sound PR: label, checks, Coldfirex's review ("Merge") and
-      12akakor's approval (2026-12-23) done; only a write-access approval
-      is missing.
+      12akakor's approval (2026-12-23, counts) done; waits for a
+      maintainer to merge.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
@@ -106,12 +109,16 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       #1790 (PCI ecam headers), #1791 (FAT read-only O_TRUNC panic).
 - [x] Review comments on #1789-#1791 read (Coldfirex: no blockers);
       #1791 got the suggested dosfs_create check, pushed, reply posted.
-- [ ] #1791: waits for a maintainer to rerun `boot x86_gcc2h` (CI runner
-      hung installing QEMU; rerun requested 2026-12-22).
+- [x] #1791: checks rerun and green, approved by dcbeckman; 12akakor's two
+      requests (no Co-Authored-By, a FAT32 run on the MacBook) done, pushed
+      and answered (2026-12-23). The approval survived the push.
 - [x] #1789 merged (2026-12-23).
-- [ ] #1790 and #1791 wait for approvals.
-- [ ] Next merge of RenkuOS main (43 merges ahead on 2026-12-23): take
-      main's version of #1789, and of the others once they land.
+- [ ] #1791 needs a second approval (§4), #1790 its approvals.
+- [ ] #1790 and #1802: remove the Co-Authored-By line, with the user's yes.
+- [x] `f3b093b853` (RenkuOS `f3caf70166`) built, installed from the REPO stick
+      (hrev60072_4020), tested and pushed (2026-12-23).
+- [ ] Next merge of RenkuOS main: take main's version of #1791 and the others
+      once they land.
 - [ ] #1802 BFS small data follow-up (opened 2026-12-22): CI green,
       Coldfirex: no blockers, and their kernel tests (two VMs, a laptop,
       stress runs) all pass; waits for approvals (two, as a §4 path).

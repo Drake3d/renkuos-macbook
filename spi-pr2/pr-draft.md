@@ -1,4 +1,4 @@
-DRAFT - complete. Do not open before #1674 merges.
+DRAFT. #1674 is merged. Before opening: find the cause of the garbled keyboard light answers in the 2026-12-23 stress run (HANDOFF.md), rebase, and update the stress run result below.
 
 Title: pch_spi: add a driver for Intel LPSS SPI controllers (2/4: MacBook SPI keyboard and trackpad)
 

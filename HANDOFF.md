@@ -1,7 +1,11 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-23 (#1789, the Kaby Lake brightness fix, is merged;
-12akakor approved the sound PR #1813, which needs a write-access approval).
+Last updated 2026-12-23, evening (the SPI lock #1674 is merged; RenkuOS main
+`f3caf70166` merged, tested on the MacBook and pushed as `f3b093b853`;
+#1791 tested on the MacBook and updated, approved, needs a second approval;
+the sound PR #1813 is approved and waits for a maintainer to merge; SPI
+part 2 waits for a look at garbled keyboard light answers).
+Earlier that day: #1789, the Kaby Lake brightness fix, merged.
 2026-12-22, late (KevinAdams05 approved the SPI lock #1674,
 which needs one more approval; the fix for Kevin's note, `50714db765`, is
 tested on the MacBook and pushed; the REPO stick's checksum errors were an
@@ -125,9 +129,19 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     Then `50714db765`: an SPI device's settings change only under
     the bus lock (Kevin's note on #1674, below). Tested on the MacBook
     (hrev60072_3771): keyboard and trackpad work. Pushed.
-    Then `b975192953`, the tip: the exFAT driver reads split files
+    Then `b975192953`: the exFAT driver reads split files
     correctly (see "Updating the MacBook without a new ISO"). Tested on
     the MacBook (hrev60072_3772). Pushed.
+    Then RenkuOS `main` `f3caf70166` (87 merges) was merged:
+    `f3b093b853` (2026-12-23), the tip. Conflicts in spi.h and
+    intel_extreme's mode.cpp, both taken from main (#1674 and #1789 are
+    in it). The FAT driver is main's plus the exact change of #1791. New
+    from RenkuOS among others: Apple Fn keys (#1437), touchpad (#1435),
+    backlight (#1438), PCI bridge windows (#1021), battery protocol part 1
+    (#1439), newer OpenSSL and zstd packages (#926). Built from scratch,
+    q35/UEFI check passed, installed on the MacBook with pkgman
+    (hrev60072_4020): it restarted fine, the FAT32 checks and the SPI
+    stress run were done on it. Pushed after that test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -312,6 +326,25 @@ Also start the image in QEMU with `-machine q35` and UEFI firmware before
 burning it: QEMU's default machine has no PCI Express configuration table
 and did not show the crash; q35 showed exactly the same one.
 
+Since #926 (in `main` from 2026-12-23) an x86_64 build from scratch needs
+newer packages that the build server does not have as a set. Without this step
+it stops with "404 Not Found" for zstd and openssl3. In `generated.x86_64`:
+
+```
+jam -q -j8 '<build>package_repo'
+../.github/scripts/prepare-haikuports-security-repo.sh
+jam -q -j8 @nightly-anyboot
+```
+
+Run it again after `objects` is moved away or the package list changes. The
+script needs GNU `sha256sum`; the one in macOS fails with a usage message. Put
+a folder with `sha256sum` linked to Homebrew's `gsha256sum` (coreutils) first
+in the PATH for that one command. RenkuOS may drop the script later.
+
+If host tools hang (`gcc`, `xcrun`, and `ls` where it is colorls), check
+`xcodebuild -license check`. On 2026-12-23 it hung after an Xcode update;
+downloading Xcode again, opening it and accepting the license fixed it.
+
 ## Rules we work by
 
 - The `macbook` work stays on `personal`; never push to RenkuOS/Source.
@@ -332,18 +365,32 @@ and did not show the crash; q35 showed exactly the same one.
          in SYSTEM_ADD_ONS_BUS_MANAGERS in images/definitions/minimum so
          CI compiles it).
       Then #1674, the bus lock (below).
-      2. pch_spi controller (~930 lines): READY, waiting for #1674 to
-         merge. Two commits on top of the lock, branch `pch-spi` in
+      2. pch_spi controller (~930 lines): #1674 is merged, so it can go
+         once it is rebased on main and the garbled answers seen in the
+         stress run of 2026-12-23 are understood (below). Two commits on top of the lock, branch `pch-spi` in
          `/Volumes/Source/pr-work` on the M1 Mac (not pushed); the same
-         two are in spi-pr2/pch-spi.patch here (`git am` it on `main` once
-         #1674 is in). The second, `915820b9d2`, is new since 2026-12-22:
+         two are in spi-pr2/pch-spi.patch here (`git am` it on `main`). The second, `915820b9d2`, is new since 2026-12-22:
          SetConfig() changed a device's settings without the bus lock, so
          a message waiting for the bus could use half changed ones (found
          by Kevin in the review of #1674). Checked with a race test on the
          M1 Mac: the real bus code, a stub controller, two senders and one
          thread changing settings; ThreadSanitizer reports a race before
          it and none after. Keyboard and trackpad work on the MacBook. The
-         stress run and the code review below are from before it.
+         code review below is from before it.
+         Stress run repeated with it on 2026-12-23 (hrev60072_4020, 3 x 5
+         minutes): no timeout, overrun or panic, nothing noticed by the
+         user. Idle and CPU load: 0 error lines. CPU and disk load: 2, both
+         "apple_spi: command 0xb051: unexpected status" (keyboard light):
+         `ac 27 68 80` and `9c 17 e5 f8` instead of `ac 27 68 d5`. The
+         retries read wrong too, but the keyboard then replied normally.
+         The same errors appear at start-up, and were in the start-up part
+         of the 2026-12-18 log. The user plugged in the charger during the
+         run; the syslog has `acpi_ac: status 1` right before the two
+         errors (no times in the log, so how close is unknown). Cause
+         unknown: the timing of the status read in apple_spi, or pch_spi.
+         Next: a short test on battery, plugged in, and while plugging in
+         and out, with the keyboard light changing. Do this before opening
+         part 2.
          First commit: Reviewed with renkuos-code-reviewer: no blockers;
          its findings and ours are fixed (timeouts under load, an overrun
          of the _CID list, a check that the controller answers, no scan
@@ -370,7 +417,8 @@ and did not show the crash; q35 showed exactly the same one.
     changes only four one-line Jamfile hooks in existing RenkuOS files.
     Not built for x86_gcc2h here (no GCC 2.95 on this Mac): PR CI is the
     first gcc2 check: it passed on 2026-12-03, x86_gcc2h included.
-  - #1674 spi: hold the bus lock around every transfer: open since
+  - #1674 spi: hold the bus lock around every transfer: MERGED by
+    KevinAdams05 on 2026-12-23. History: open since
     2026-12-18 (branch `spi-bus-lock` on `fork`, from `9896f587d3`). It
     answers Kevin Adams' question on #928 about two peripherals on one
     controller. KevinAdams05 approved it on 2026-12-23 (UTC); as a kernel
@@ -420,7 +468,13 @@ and did not show the crash; q35 showed exactly the same one.
     2. #1790 `pr/pci-x86-ecam-headers` (`768976fe28`): ecam header
        tracking. Checked both ways: without it a touched
        ECAMPCIController.h rebuilds neither ECAM object, with it both.
-    3. #1791 `pr/fat-read-only-truncate` (`aeb87ec91f`): only the
+    3. #1791 `pr/fat-read-only-truncate` (`18d286c2ad`; same code as
+       `aeb87ec91f`): approved by dcbeckman; 12akakor asked for the
+       Co-Authored-By line to go and for a FAT32 run on real hardware.
+       Both done on 2026-12-23 (fat-test/fat-test.sh here, all passed on
+       the MacBook), pushed, description updated, reply posted. The
+       approval survived the push. 12akakor says it needs a second one
+       (§4). Content: only the
        `dosfs_open` hunk (the mkdir half is in main as d213889ecb).
        Reproduced in QEMU: main's driver panics (msdosfs_fat.c:413) on
        `cp` onto a file of a `mount -ro` FAT32 volume; the fixed one
@@ -526,7 +580,8 @@ and did not show the crash; q35 showed exactly the same one.
          headphones in and out while playing). Optional, not done: a
          short playback test on another machine with HDA sound, as the
          verb lock is used by every codec.
-       - Now waits only for a write-access approval.
+       - Approved (12akakor counts as a write-access account now); waits
+         for a maintainer to merge.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -535,8 +590,10 @@ and did not show the crash; q35 showed exactly the same one.
     approval from a write-access account. Don't push to these branches
     without the user's yes: a push cancels approvals. `macbook` still has
     the older versions of these commits; at the merge after they land,
-    take main's version.
-  - Order for what follows: SPI part 2 once #1674 merges; SPI
+    take main's version. The commits of #1790 and #1802 still have a
+    Co-Authored-By line, which reviewers object to: remove it with the
+    user's yes. New commits get only `Assisted-by:`.
+  - Order for what follows: SPI part 2 (see above); SPI
     part 3 once part 2 merges and RenkuOS answers the user's question
     about PRs over 1,000 lines (asked 2026-12-03, waiting). If the answer
     is no: split part 3 into 3a keyboard and driver core (~1,750) and 3b
@@ -950,7 +1007,7 @@ again (the test copies are gone with the 2026-11-26 image).
 - sound-cs8409-design.md: CS8409 audio design and provenance, the datasheet
   check (section 9) and what is missing (section 10).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
-- spi-pr2/: the SPI controller PR, ready to open once #1674 merges: the
+- spi-pr2/: the SPI controller PR, see "Rules we work by" for what is left: the
   patch, the PR text and the stress test script.
 - apfs-pr/: in-kernel-plan.md (the current APFS direction); userland-plan.md
   (the version before it) and hold-and-talking-points.md (the review of the
@@ -963,6 +1020,9 @@ again (the test copies are gone with the 2026-11-26 image).
   counts, grouped by feature.
 - codycam-settings-plan.md: shelved plan for CodyCam's settings window.
 - exfat-test/: the scripts that showed the exFAT driver bug.
+- fat-test/: fat-test.sh, the FAT32 checks for #1791. Run it on RenkuOS from
+  a copy outside the FAT32 stick, as it unmounts the stick:
+  `bash ~/fat-test.sh /NEWFATVO`.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
@@ -1049,7 +1109,8 @@ ones. Checked three ways:
 - On the MacBook: split test files on the stick failed `sha256sum -c` before
   the update and were all OK after it (hrev60072_3772).
 So the stick needs no erase before a publish any more, as long as the
-MacBook runs 3772 or later. An older build, or an official RenkuOS image
+MacBook runs 3772 or later. Confirmed on 2026-12-23: build 4020 was published
+over 3772 without an erase, and the update worked. An older build, or an official RenkuOS image
 without the fix, needs a freshly erased stick. RenkuOS `main` still has the
 bug; 12akakor's open PR #1309 (exFAT write support, approved by KevinAdams05)
 has the same fix. No PR of ours unless that one stalls; take main's version
