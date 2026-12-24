@@ -114,7 +114,9 @@ iterative_io_finished_hook(void* cookie, io_request* request, status_t status,
 {
 	Inode* inode = (Inode*)cookie;
 	rw_lock_read_unlock(&inode->Lock());
-	put_vnode(inode->GetVolume()->FSVolume(), inode->ID());
+	// This thread reports finished I/O. Freeing a removed node could make it
+	// wait for a lock whose holder waits for that I/O.
+	put_vnode_async(inode->GetVolume()->FSVolume(), inode->ID());
 	return B_OK;
 }
 
@@ -1083,10 +1085,13 @@ bfs_create(fs_volume* _volume, fs_vnode* _directory, const char* name,
 		status = file_cache_disable(inode->FileCache());
 	}
 
-	entry_cache_add(volume->ID(), directory->ID(), name, *_vnodeID);
-
-	if (status == B_OK)
+	// Only a successful Inode::Create() sets the ID; on failure it is the
+	// caller's uninitialized variable, and other threads could look it up
+	// until the entry is removed again below.
+	if (status == B_OK) {
+		entry_cache_add(volume->ID(), directory->ID(), name, *_vnodeID);
 		status = transaction.Done();
+	}
 
 	if (status == B_OK) {
 		// register the cookie
@@ -1295,6 +1300,9 @@ bfs_rename(fs_volume* _volume, fs_vnode* _oldDir, const char* oldName,
 			RETURN_ERROR(B_BAD_VALUE);
 	}
 
+	// the file replaced by the new name, if any
+	ino_t replaced = -1;
+
 	status = newTree->Insert(transaction, (const uint8*)newName,
 		strlen(newName), id);
 	if (status == B_NAME_IN_USE) {
@@ -1322,9 +1330,7 @@ bfs_rename(fs_volume* _volume, fs_vnode* _oldDir, const char* oldName,
 			return status;
 
 		entry_cache_remove(volume->ID(), newDirectory->ID(), newName);
-
-		notify_entry_removed(volume->ID(), newDirectory->ID(), newName,
-			clobber);
+		replaced = clobber;
 
 		status = newTree->Insert(transaction, (const uint8*)newName,
 			strlen(newName), id);
@@ -1346,6 +1352,7 @@ bfs_rename(fs_volume* _volume, fs_vnode* _oldDir, const char* oldName,
 		}
 	}
 
+	bool parentCached = false;
 	if (status == B_OK) {
 		status = tree->Remove(transaction, (const uint8*)oldName,
 			strlen(oldName), id);
@@ -1364,6 +1371,7 @@ bfs_rename(fs_volume* _volume, fs_vnode* _oldDir, const char* oldName,
 				if (status == B_OK) {
 					// update/add the cache entry for the parent
 					entry_cache_add(volume->ID(), id, "..", newDirectory->ID());
+					parentCached = true;
 				}
 			}
 
@@ -1381,6 +1389,12 @@ bfs_rename(fs_volume* _volume, fs_vnode* _oldDir, const char* oldName,
 
 				status = transaction.Done();
 				if (status == B_OK) {
+					// Only now is the replaced file really gone: if the
+					// move failed, it would have been kept.
+					if (replaced >= 0) {
+						notify_entry_removed(volume->ID(), newDirectory->ID(),
+							newName, replaced);
+					}
 					notify_entry_moved(volume->ID(), oldDirectory->ID(),
 						oldName, newDirectory->ID(), newName, id);
 					volume->UpdateLiveQueriesRenameMove(inode, oldDirectory->ID(), oldName,
@@ -1392,6 +1406,12 @@ bfs_rename(fs_volume* _volume, fs_vnode* _oldDir, const char* oldName,
 				entry_cache_add(volume->ID(), oldDirectory->ID(), oldName, id);
 			}
 		}
+	}
+
+	if (parentCached) {
+		// The move failed, and its abort gives the directory its old
+		// parent back: so must the entry cache.
+		entry_cache_add(volume->ID(), id, "..", oldDirectory->ID());
 	}
 
 	return status;
@@ -1778,7 +1798,7 @@ bfs_remove_dir(fs_volume* _volume, fs_vnode* _directory, const char* name)
 			notify_entry_removed(volume->ID(), directory->ID(), name, id);
 		else {
 			entry_cache_add(volume->ID(), directory->ID(), name, id);
-			entry_cache_add(volume->ID(), id, "..", id);
+			entry_cache_add(volume->ID(), id, "..", directory->ID());
 		}
 	}
 
@@ -2107,6 +2127,7 @@ bfs_remove_attr(fs_volume* _volume, fs_vnode* _node, const char* name)
 		return status;
 
 	Transaction transaction(volume, inode->BlockNumber());
+	inode->WriteLockInTransaction(transaction);
 
 	status = inode->RemoveAttribute(transaction, name);
 	if (status == B_OK)

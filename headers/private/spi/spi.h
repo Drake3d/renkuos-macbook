@@ -71,7 +71,8 @@ typedef struct {
 	// Runs one message. The bus is held for the whole message, so messages
 	// to different peripherals never interleave. A driver that needs several
 	// messages in a row without another peripheral in between can hold the
-	// bus across them with acquire_bus() and release_bus(); those nest.
+	// bus across them with acquire_bus() and release_bus(); those nest. The
+	// thread that acquired the bus must be the one to release it.
 	status_t (*transfer)(spi_device cookie, const spi_transfer* transfers,
 		size_t count);
 

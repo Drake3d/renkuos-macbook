@@ -551,6 +551,7 @@ Inode::WriteLockInTransaction(Transaction& transaction)
 	// restored if it is aborted (see TransactionDone())
 	fTransactionOldSize = fOldSize;
 	fTransactionOldLastModified = fOldLastModified;
+	fTransactionOldDeleted = IsDeleted();
 
 	transaction.AddListener(this);
 }
@@ -627,6 +628,7 @@ Inode::_RemoveIterator(AttributeIterator* iterator)
 
 /*!	Tries to free up "bytes" space in the small_data section by moving
 	attributes to real files. Used for system attributes like the name.
+	If that is not possible, nothing is moved, and B_DEVICE_FULL is returned.
 	You need to hold the fSmallDataLock when you call this method
 */
 status_t
@@ -635,7 +637,20 @@ Inode::_MakeSpaceForSmallData(Transaction& transaction, bfs_inode* node,
 {
 	ASSERT_LOCKED_RECURSIVE(&fSmallDataLock);
 
+	// Check first if moving all attributes we may move would be enough, so
+	// that we don't move any in vain
+	int32 movable = 0;
+	for (small_data* item = node->SmallDataStart(); !item->IsLast(node);
+			item = item->Next()) {
+		if (*item->Name() != FILE_NAME_NAME && strcmp(name, item->Name()))
+			movable += item->Size();
+	}
+	if (movable < bytes)
+		return B_DEVICE_FULL;
+
 	while (bytes > 0) {
+		// Move the first attribute that is large enough, or the largest one
+		// if none is
 		small_data* item = node->SmallDataStart();
 		small_data* max = NULL;
 		int32 index = 0, maxIndex = 0;
@@ -649,14 +664,12 @@ Inode::_MakeSpaceForSmallData(Transaction& transaction, bfs_inode* node,
 				max = item;
 			}
 
-			// Remove the first one large enough to free the needed amount of
-			// bytes
 			if (bytes < (int32)item->Size())
 				break;
 		}
 
-		if (item->IsLast(node) || (int32)item->Size() < bytes || max == NULL)
-			return B_ERROR;
+		if (max == NULL)
+			return B_DEVICE_FULL;
 
 		bytes -= max->Size();
 
@@ -664,13 +677,13 @@ Inode::_MakeSpaceForSmallData(Transaction& transaction, bfs_inode* node,
 		// Luckily, this doesn't cause any index updates
 
 		Inode* attribute;
-		status_t status = CreateAttribute(transaction, item->Name(),
-			item->Type(), &attribute);
+		status_t status = CreateAttribute(transaction, max->Name(),
+			max->Type(), &attribute);
 		if (status != B_OK)
 			RETURN_ERROR(status);
 
-		size_t length = item->DataSize();
-		status = attribute->WriteAt(transaction, 0, item->Data(), &length);
+		size_t length = max->DataSize();
+		status = attribute->WriteAt(transaction, 0, max->Data(), &length);
 
 		ReleaseAttribute(attribute);
 
@@ -678,7 +691,7 @@ Inode::_MakeSpaceForSmallData(Transaction& transaction, bfs_inode* node,
 			Vnode vnode(fVolume, Attributes());
 			Inode* attributes;
 			if (vnode.Get(&attributes) < B_OK
-				|| attributes->Remove(transaction, name) < B_OK) {
+				|| attributes->Remove(transaction, max->Name()) < B_OK) {
 				FATAL(("Could not remove newly created attribute!\n"));
 			}
 
@@ -835,9 +848,10 @@ Inode::_AddSmallData(Transaction& transaction, NodeGetter& nodeGetter,
 					(uint32)((uint8*)node + fVolume->InodeSize()
 						- (uint8*)last);
 
-				if (_MakeSpaceForSmallData(transaction, node, name, needed)
-						!= B_OK)
-					return B_ERROR;
+				status = _MakeSpaceForSmallData(transaction, node, name,
+					needed);
+				if (status != B_OK)
+					return status;
 
 				// reset our pointers
 				item = node->SmallDataStart();
@@ -900,8 +914,10 @@ Inode::_AddSmallData(Transaction& transaction, NodeGetter& nodeGetter,
 			return B_DEVICE_FULL;
 
 		// make room for the new attribute
-		if (_MakeSpaceForSmallData(transaction, node, name, spaceNeeded) < B_OK)
-			return B_ERROR;
+		status = _MakeSpaceForSmallData(transaction, node, name,
+			spaceNeeded);
+		if (status != B_OK)
+			return status;
 
 		// get new last item!
 		item = node->SmallDataStart();
@@ -1150,7 +1166,13 @@ Inode::ReadAttribute(const char* name, int32 type, off_t pos, uint8* buffer,
 	Inode* attribute;
 	status_t status = GetAttribute(name, &attribute);
 	if (status == B_OK) {
-		status = attribute->ReadAt(pos, (uint8*)buffer, _length);
+		// Like read(), wait for a write that grows the attribute. An attribute
+		// file only grows inside a transaction that is already running
+		// (WriteAttribute(), or _MakeSpaceForSmallData() moving it out of the
+		// small_data section), so its gap lock is only held exclusively by the
+		// owner of the journal; callers in a transaction (CheckVisitor) can
+		// wait for it, too.
+		status = attribute->ReadFileAt(pos, (uint8*)buffer, _length);
 
 		ReleaseAttribute(attribute);
 	}
@@ -1280,6 +1302,8 @@ Inode::WriteAttribute(Transaction& transaction, const char* name, int32 type,
 		if (status == B_OK) {
 			// it does - remove its file
 			writeLocker.Unlock();
+			WriteLockInTransaction(transaction);
+				// _RemoveAttribute() may change our attributes run
 			status = _RemoveAttribute(transaction, name, false, NULL);
 		} else {
 			// The attribute type might have been changed - we need to
@@ -2716,6 +2740,9 @@ void
 Inode::TransactionDone(bool success)
 {
 	if (!success) {
+		const bool wasDeleted = IsDeleted();
+		status_t status = B_OK;
+
 		if (fCreatedInTransaction) {
 			// The block on disk does not hold this inode anymore, it could
 			// hold anything: do not read it. Leave the inode without data
@@ -2729,7 +2756,7 @@ Inode::TransactionDone(bool success)
 		} else {
 			// Revert any changes made to the cached bfs_inode
 			// TODO: return code gets eaten
-			UpdateNodeFromDisk();
+			status = UpdateNodeFromDisk();
 		}
 
 		// The indices are reverted as well
@@ -2745,6 +2772,20 @@ Inode::TransactionDone(bool success)
 				| INODE_DELETED);
 			Node().flags |= HOST_ENDIAN_TO_BFS_INT32(INODE_DONT_FREE_SPACE);
 			remove_vnode(fVolume->FSVolume(), ID());
+		} else {
+			if (status != B_OK && !fTransactionOldDeleted) {
+				// We cannot read the old flags, but know that it was not
+				// deleted
+				Node().flags &= ~HOST_ENDIAN_TO_BFS_INT32(INODE_DELETED);
+				Node().flags |= HOST_ENDIAN_TO_BFS_INT32(INODE_IN_USE);
+			}
+			if (wasDeleted && !IsDeleted()) {
+				// The removal has been reverted: the node is back in its
+				// directory, so the VFS must not remove it with the last
+				// reference. Our own reference is only put in
+				// RemovedFromTransaction().
+				unremove_vnode(fVolume->FSVolume(), ID());
+			}
 		}
 	}
 
