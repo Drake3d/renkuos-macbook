@@ -1,4 +1,4 @@
-From 17bbf8e5f2bffb6dfb318da858e114c0615be107 Mon Sep 17 00:00:00 2001
+From 23b895cecec2f146f70d5fa54e1e074d8685b75b Mon Sep 17 00:00:00 2001
 From: David Doane <drake3d@yahoo.com>
 Date: Fri, 18 Dec 2026 19:33:13 -0700
 Subject: [PATCH 1/2] pch_spi: add a driver for Intel LPSS SPI controllers
@@ -24,6 +24,9 @@ than asked. LSB-first transfers and chip selects other than 0 are
 refused: the hardware has neither. No interrupts and no DMA for now.
 The bus manager's lock serializes the messages.
 
+The PCI and ACPI set-up and the module boilerplate follow the pch_i2c
+driver, whose copyright line is kept.
+
 The driver lives in drivers/spi, which the device manager already
 searches for PCI class 0x11/0x80, so no kernel change is needed.
 
@@ -35,10 +38,10 @@ Signed-off-by: David Doane <drake3d@yahoo.com>
  src/add-ons/kernel/busses/Jamfile             |   1 +
  src/add-ons/kernel/busses/spi/Jamfile         |   3 +
  src/add-ons/kernel/busses/spi/pch/Jamfile     |  14 +
- src/add-ons/kernel/busses/spi/pch/pch_spi.cpp | 631 ++++++++++++++++++
- src/add-ons/kernel/busses/spi/pch/pch_spi.h   | 110 +++
- .../kernel/busses/spi/pch/pch_spi_pci.cpp     | 205 ++++++
- 7 files changed, 967 insertions(+)
+ src/add-ons/kernel/busses/spi/pch/pch_spi.cpp | 632 ++++++++++++++++++
+ src/add-ons/kernel/busses/spi/pch/pch_spi.h   | 111 +++
+ .../kernel/busses/spi/pch/pch_spi_pci.cpp     | 206 ++++++
+ 7 files changed, 970 insertions(+)
  create mode 100644 src/add-ons/kernel/busses/spi/Jamfile
  create mode 100644 src/add-ons/kernel/busses/spi/pch/Jamfile
  create mode 100644 src/add-ons/kernel/busses/spi/pch/pch_spi.cpp
@@ -101,11 +104,12 @@ index 0000000000..803520ca43
 +;
 diff --git a/src/add-ons/kernel/busses/spi/pch/pch_spi.cpp b/src/add-ons/kernel/busses/spi/pch/pch_spi.cpp
 new file mode 100644
-index 0000000000..ea28282ec5
+index 0000000000..a0006da5c7
 --- /dev/null
 +++ b/src/add-ons/kernel/busses/spi/pch/pch_spi.cpp
-@@ -0,0 +1,631 @@
+@@ -0,0 +1,632 @@
 +/*
++ * Copyright 2020, Jérôme Duval, jerome.duval@gmail.com.
 + * Copyright 2026, RenkuOS Contributors.
 + * Distributed under the terms of the MIT License.
 + * SPDX-License-Identifier: MIT
@@ -738,11 +742,12 @@ index 0000000000..ea28282ec5
 +};
 diff --git a/src/add-ons/kernel/busses/spi/pch/pch_spi.h b/src/add-ons/kernel/busses/spi/pch/pch_spi.h
 new file mode 100644
-index 0000000000..a1b6cc55a7
+index 0000000000..25f4101c16
 --- /dev/null
 +++ b/src/add-ons/kernel/busses/spi/pch/pch_spi.h
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,111 @@
 +/*
++ * Copyright 2020, Jérôme Duval, jerome.duval@gmail.com.
 + * Copyright 2026, RenkuOS Contributors.
 + * Distributed under the terms of the MIT License.
 + * SPDX-License-Identifier: MIT
@@ -854,11 +859,12 @@ index 0000000000..a1b6cc55a7
 +#endif // _PCH_SPI_H
 diff --git a/src/add-ons/kernel/busses/spi/pch/pch_spi_pci.cpp b/src/add-ons/kernel/busses/spi/pch/pch_spi_pci.cpp
 new file mode 100644
-index 0000000000..2a5ccbd0ef
+index 0000000000..b5ee6f8eb7
 --- /dev/null
 +++ b/src/add-ons/kernel/busses/spi/pch/pch_spi_pci.cpp
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,206 @@
 +/*
++ * Copyright 2020, Jérôme Duval, jerome.duval@gmail.com.
 + * Copyright 2026, RenkuOS Contributors.
 + * Distributed under the terms of the MIT License.
 + * SPDX-License-Identifier: MIT
@@ -1067,7 +1073,7 @@ index 0000000000..2a5ccbd0ef
 2.98.0
 
 
-From eb854611bcff3559f411f2669aa257643b03633d Mon Sep 17 00:00:00 2001
+From 5f6cb85844ac274d1ab9d4a0b3f181ee37ce479f Mon Sep 17 00:00:00 2001
 From: David Doane <drake3d@yahoo.com>
 Date: Tue, 22 Dec 2026 19:16:12 -0700
 Subject: [PATCH 2/2] spi: change a device's settings only under the bus lock

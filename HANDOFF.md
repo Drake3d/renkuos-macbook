@@ -2,8 +2,9 @@
 
 Last updated 2026-12-24 (RenkuOS main `574549a9fa` merged, tested on the
 MacBook as build 4023 and pushed as `730466ff39`; #1790 merged; the sound
-PR #1813 was rebased after a conflict and needs a new approval; SPI part 2,
-#1961, got its size label and needs two approvals).
+PR #1813 was rebased after a conflict, passes all checks and needs a new
+approval; SPI part 2, #1961, got its size label and 12akakor's review, was
+updated with a copyright credit and needs two formal approvals).
 2026-12-23, night: SPI part 2 opened as #1961; the garbled keyboard answers
 are solved, fixed in `8311c3da5e`, tested on the MacBook and pushed.
 That evening: the SPI lock #1674 merged; RenkuOS main `f3caf70166` merged,
@@ -382,13 +383,29 @@ downloading Xcode again, opening it and accepting the license fixed it.
          CI compiles it).
       Then #1674, the bus lock (below).
       2. pch_spi controller: OPEN as #1961 since 2026-12-23, fork branch
-         `pr/pch-spi`, head `eb854611bc`, 1,007 lines. All builds and
-         boots pass, x86_gcc2h too. 12akakor added the
+         `pr/pch-spi`, head `5f6cb85844`, 1,010 lines. All builds and
+         boots passed on the head before, `eb854611bc`, which has the same
+         code. 12akakor added the
          `oversize-approved` label on 2026-12-24, so the policy check
-         passes too. No reviews yet. High-risk path (`busses/`): two approvals. The local
+         passes too. High-risk path (`busses/`): two approvals.
+         12akakor's review (2026-12-24): "Approve", but only as a comment,
+         so it doesn't count yet. They asked where the code came from. The
+         user didn't know of any Linux code, so it was compared (2026-12-24,
+         first and current version) with Linux 6.12 (spi-pxa2xx*,
+         intel-lpss*, pxa2xx_ssp.h) and FreeBSD 14.1 (dev/intel/spi*): no
+         code in common beyond a plain `for` header. It does follow
+         RenkuOS's own pch_i2c: about 60 % of pch_spi_pci.cpp, about 15 % of
+         pch_spi.cpp. So all three files now carry Jérôme Duval's copyright
+         line, and the commit message says so; no code changed. Reply
+         posted, provenance section of the PR updated. `macbook` gets the
+         line when part 2 is merged back.
+         They offered to boot it on a ThinkPad X270 (Kaby Lake); the reply
+         says yes. Follow-ups promised, not started: scan ACPI once for all
+         ports instead of once per port, and a limit (or a snooze) for
+         large slow transfers, as a transfer keeps one CPU busy. The local
          branch is `pch-spi` in /Volumes/Source/pr-work on the M1 Mac; the
          patch and the PR text are in spi-pr2/. Two commits:
-         `17bbf8e5f2`, the driver, and `eb854611bc`, SetConfig() changes a
+         `23b895cece`, the driver, and `5f6cb85844`, SetConfig() changes a
          device's settings only under the bus lock (found by Kevin in the
          review of #1674; a race test with ThreadSanitizer reports a race
          before it and none after).
@@ -1027,7 +1044,7 @@ again (the test copies are gone with the 2026-11-26 image).
 - sound-cs8409-design.md: CS8409 audio design and provenance, the datasheet
   check (section 9) and what is missing (section 10).
 - wifi-bcm4350-plan.md: Wi-Fi plan and the result of each phase.
-- spi-pr2/: the SPI controller PR #1961 as opened: the patch and the PR text.
+- spi-pr2/: the SPI controller PR #1961 as of 2026-12-24: the patch and the PR text.
 - spi-tests/: tests for the SPI keyboard, run on the MacBook from a USB
   drive. run.sh (with count.sh and capslight.c, which has to be compiled
   first) switches the caps lock light and counts garbled answers;

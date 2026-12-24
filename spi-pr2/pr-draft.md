@@ -29,7 +29,9 @@ The driver ships in the system package for x86 and x86_64, so it also loads on o
 
 ## Provenance
 
-Written for RenkuOS. Register names follow the PXA2xx SSP documentation. The PCI IDs are the ones in `src/data/ids/pci.ids`, and the 120 MHz input clock is the one `pch_i2c` uses. The clock, reset and chip select registers (0x200, 0x204, 0x224) and their bits were checked against Intel's "7th and 8th Generation Intel Processor Family I/O for U/Y Platforms" datasheet, volume 2, revision 005, sections 12.3.1, 12.3.2 and 12.3.8. That datasheet covers the tested port; the desktop chipsets' datasheets were not checked.
+Written for RenkuOS. The PCI and ACPI set-up and the module boilerplate follow our own `pch_i2c` driver, so the three driver files keep Jérôme Duval's copyright line. No Linux code was used as a source. As a check, the driver was compared with Linux 6.12 (`spi-pxa2xx*`, `intel-lpss*`, `pxa2xx_ssp.h`) and FreeBSD 14.1 (`sys/dev/intel/spi*`): no code in common beyond a plain `for` loop header.
+
+Register names follow the PXA2xx SSP documentation. `LPSS_RESETS_*` match `PCH_SUP_RESETS_*` in `pch_i2c_hardware.h`; `LPSS_CS_SW_MODE` and `LPSS_CS_HIGH` are similar to Linux's names. The PCI IDs are the ones in `src/data/ids/pci.ids`, and the 120 MHz input clock is the one `pch_i2c` uses. The clock, reset and chip select registers (0x200, 0x204, 0x224) and their bits were checked against Intel's "7th and 8th Generation Intel Processor Family I/O for U/Y Platforms" datasheet, volume 2, revision 005, sections 12.3.1, 12.3.2 and 12.3.8. That datasheet covers the tested port; the desktop chipsets' datasheets were not checked.
 
 ## Revert plan
 

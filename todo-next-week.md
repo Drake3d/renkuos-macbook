@@ -73,7 +73,12 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       on the MacBook (hrev60072_4022, 2026-12-23), pushed.
 - [x] SPI part 2 rebased, reviewed, fixed, tested (hrev60072_4021) and opened
       as #1961 (2026-12-23).
-- [ ] #1961 needs two approvals (label added 2026-12-24, all checks pass).
+- [x] #1961: label added, 12akakor's question about the code's origin
+      answered, pch_i2c's copyright line added and pushed (2026-12-24).
+- [ ] #1961 needs two formal approvals (12akakor's was only a comment).
+      Watch for their boot test on a ThinkPad X270.
+- [ ] Follow-ups promised on #1961: scan ACPI once for all SPI ports; limit
+      large slow transfers.
 - [ ] SPI part 3 (keyboard and trackpad driver) once #1961 is merged; include
       `8311c3da5e`.
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
@@ -95,8 +100,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] `50714db765` (SPI settings under the bus lock) tested
       (hrev60072_3771) and pushed (2026-12-22).
 - [ ] #1813 sound PR: rebased onto main after #1935 conflicted, tested on
-      the MacBook and pushed (2026-12-24, `23dd0f247f`). Needs green checks
-      and a new approval; 12akakor was asked to look again.
+      the MacBook and pushed (2026-12-24, `23dd0f247f`). All checks pass;
+      needs a new approval; 12akakor was asked to look again.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
