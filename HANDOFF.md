@@ -1,8 +1,11 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-23, night (SPI part 2 is open as #1961 and needs the
-`oversize-approved` label and two approvals; the garbled keyboard answers
-are solved, fixed in `8311c3da5e`, tested on the MacBook and pushed).
+Last updated 2026-12-24 (RenkuOS main `574549a9fa` merged, tested on the
+MacBook as build 4023 and pushed as `730466ff39`; #1790 merged; the sound
+PR #1813 was rebased after a conflict and needs a new approval; SPI part 2,
+#1961, got its size label and needs two approvals).
+2026-12-23, night: SPI part 2 opened as #1961; the garbled keyboard answers
+are solved, fixed in `8311c3da5e`, tested on the MacBook and pushed.
 That evening: the SPI lock #1674 merged; RenkuOS main `f3caf70166` merged,
 tested on the MacBook and pushed as `f3b093b853`; #1791, #1790, #1802 and
 #1813 have one approval each and green checks, and wait for a maintainer.
@@ -143,10 +146,18 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     q35/UEFI check passed, installed on the MacBook with pkgman
     (hrev60072_4020): it restarted fine, the FAT32 checks and the SPI
     stress run were done on it. Pushed after that test.
-    Then two SPI fixes, the second is the tip: `7386a7f6e3` (pch_spi:
+    Then two SPI fixes: `7386a7f6e3` (pch_spi:
     three review findings; stress run on hrev60072_4021 clean) and
     `8311c3da5e` (apple_spi: the garbled answers, see SPI part 2 below;
     hrev60072_4022). Both tested on the MacBook and pushed 2026-12-23.
+    Then RenkuOS `main` `574549a9fa` (34 merges) was merged: `730466ff39`
+    (2026-12-24), the tip. One conflict, in the hda driver's
+    hda_send_verbs(): #1935 added immediate commands with their own
+    `pio_lock` for newer Intel chips, where we take `verb_lock`. Both are
+    kept: the immediate path returns first, `verb_lock` covers only the
+    CORB path. Built from scratch, q35/UEFI check passed, installed on the
+    MacBook with pkgman (hrev60072_4023): speakers, headphones and
+    recording work. Pushed after that test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -372,9 +383,9 @@ downloading Xcode again, opening it and accepting the license fixed it.
       Then #1674, the bus lock (below).
       2. pch_spi controller: OPEN as #1961 since 2026-12-23, fork branch
          `pr/pch-spi`, head `eb854611bc`, 1,007 lines. All builds and
-         boots pass, x86_gcc2h too. The policy check is red only for the
-         size: it needs the `oversize-approved` label, which the PR text
-         asks for. High-risk path (`busses/`): two approvals. The local
+         boots pass, x86_gcc2h too. 12akakor added the
+         `oversize-approved` label on 2026-12-24, so the policy check
+         passes too. No reviews yet. High-risk path (`busses/`): two approvals. The local
          branch is `pch-spi` in /Volumes/Source/pr-work on the M1 Mac; the
          patch and the PR text are in spi-pr2/. Two commits:
          `17bbf8e5f2`, the driver, and `eb854611bc`, SetConfig() changes a
@@ -461,7 +472,8 @@ downloading Xcode again, opening it and accepting the license fixed it.
        KevinAdams05 on 2026-12-23: 0x5926/0x5927 as
        KBYM. The `period == 0` guard was left out because #1438 has it;
        the PR says so. 0x5927 untested.
-    2. #1790 `pr/pci-x86-ecam-headers` (`768976fe28`): ecam header
+    2. #1790 `pr/pci-x86-ecam-headers` (`768976fe28`), MERGED by
+       KevinAdams05 on 2026-12-24 (UTC): ecam header
        tracking. Checked both ways: without it a touched
        ECAMPCIController.h rebuilds neither ECAM object, with it both.
     3. #1791 `pr/fat-read-only-truncate` (`18d286c2ad`; same code as
@@ -517,6 +529,11 @@ downloading Xcode again, opening it and accepting the license fixed it.
        soak (filerace, dir, rename, dentry, metamix, hdd, 2 min each): 0
        failures, checkfs clean, no panics. Thank-you reply posted. Now it
        only waits for approvals from write-access accounts.
+       DruSatori approved it on 2026-12-24 (UTC). The automated review
+       with it names one older, minor leak, not caused by the PR:
+       Volume.cpp:285, Mount() doesn't delete `fRootNode` when its
+       InitCheck() fails. Left for a follow-up. #1962 (Coldfirex) also
+       changes bfs Inode.cpp; at the last check #1802 merged cleanly.
     5. #1813 `pr/hda-cs8409` (opened 2026-12-22 on main `41e3a916cf`,
        worktree /Volumes/Source/pr-sound, 1,444 lines): the CS8409 sound.
        Two commits: `9cc0d55cfe` "hda: send one set of verbs at a time"
@@ -576,8 +593,14 @@ downloading Xcode again, opening it and accepting the license fixed it.
          headphones in and out while playing). Optional, not done: a
          short playback test on another machine with HDA sound, as the
          verb lock is used by every codec.
-       - Approved (12akakor counts as a write-access account now); waits
-         for a maintainer to merge.
+       - 2026-12-24: #1935 was merged and conflicted with the lock
+         commit. Rebased onto main `574549a9fa` and force-pushed: head
+         `23dd0f247f` (driver, unchanged), `b080ca9c2a` (lock), 8 files,
+         +1,470/-2. Tested on the MacBook in build 4023 (speakers,
+         headphones, recording), test note and reply posted. The push
+         dismissed 12akakor's approval (they count as a write-access
+         account); the reply asks them to look again. The old commits are
+         in the local branch `hda-cs8409-before-rebase` on the M1 Mac.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -586,8 +609,8 @@ downloading Xcode again, opening it and accepting the license fixed it.
     approval from a write-access account. Don't push to these branches
     without the user's yes: a push cancels approvals. `macbook` still has
     the older versions of these commits; at the merge after they land,
-    take main's version. #1790 and #1802: approved by DruSatori on
-    2026-12-23, all checks green. Their commits still have a
+    take main's version. #1790 (now merged) and #1802: approved by
+    DruSatori on 2026-12-23, all checks green. Their commits still have a
     Co-Authored-By line; the user decided to leave them as they are, unless
     a reviewer asks. New commits get only `Assisted-by:`.
   - Order for what follows: SPI part 2 (see above); SPI
@@ -1063,11 +1086,14 @@ To do:
    camera, Wi-Fi), and the lid, power button or keyboard must wake it.
 
 Open PRs to watch, with every PR check and every merge of main:
-- #1746 (ltouati): suspend and resume hooks for graphics drivers.
+(Last looked at 2026-12-24: none merged yet.)
+- #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
+  an automated review; fixes pushed, waits for the next review.
 - #1460 (ltouati): backlight off with the lid closed, clamshell mode
   (Haswell only).
-- #1697 (ltouati): keep Wi-Fi connected with the lid closed.
-- #1787 (felipedbene): intel_pstates without HWP on some firmware.
+- #1697 (ltouati): keep Wi-Fi connected with the lid closed. Approved.
+- #1787 (felipedbene): intel_pstates without HWP on some firmware. Failed
+  an automated review on 2026-12-24, no change since.
 - The follow-ups of #1660 by atomozero: not opened yet.
 
 ## Checking file systems that are not BFS (idea, not started)

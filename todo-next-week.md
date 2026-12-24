@@ -73,7 +73,7 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       on the MacBook (hrev60072_4022, 2026-12-23), pushed.
 - [x] SPI part 2 rebased, reviewed, fixed, tested (hrev60072_4021) and opened
       as #1961 (2026-12-23).
-- [ ] #1961 needs the `oversize-approved` label and two approvals.
+- [ ] #1961 needs two approvals (label added 2026-12-24, all checks pass).
 - [ ] SPI part 3 (keyboard and trackpad driver) once #1961 is merged; include
       `8311c3da5e`.
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
@@ -94,9 +94,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       pushed (2026-12-22).
 - [x] `50714db765` (SPI settings under the bus lock) tested
       (hrev60072_3771) and pushed (2026-12-22).
-- [ ] #1813 sound PR: label, checks, Coldfirex's review ("Merge") and
-      12akakor's approval (2026-12-23, counts) done; waits for a
-      maintainer to merge.
+- [ ] #1813 sound PR: rebased onto main after #1935 conflicted, tested on
+      the MacBook and pushed (2026-12-24, `23dd0f247f`). Needs green checks
+      and a new approval; 12akakor was asked to look again.
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
@@ -117,16 +117,21 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       requests (no Co-Authored-By, a FAT32 run on the MacBook) done, pushed
       and answered (2026-12-23). The approval survived the push.
 - [x] #1789 merged (2026-12-23).
-- [ ] #1791, #1790 and #1802 have one approval each and green checks; they may
+- [x] #1790 merged (2026-12-24).
+- [ ] #1791 and #1802 have one approval each and green checks; they may
       need a second one (§4). They wait for a maintainer to merge.
 - [x] #1790 and #1802: the Co-Authored-By line stays (the user, 2026-12-23).
 - [x] `f3b093b853` (RenkuOS `f3caf70166`) built, installed from the REPO stick
       (hrev60072_4020), tested and pushed (2026-12-23).
+- [x] `730466ff39` (RenkuOS `574549a9fa`) built, installed from the REPO stick
+      (hrev60072_4023), sound and recording tested, pushed (2026-12-24).
 - [ ] Next merge of RenkuOS main: take main's version of #1791 and the others
       once they land.
 - [ ] #1802 BFS small data follow-up (opened 2026-12-22): CI green,
       Coldfirex: no blockers, and their kernel tests (two VMs, a laptop,
       stress runs) all pass; approved by DruSatori 2026-12-23.
+- [ ] Maybe: follow-up BFS fix for the `fRootNode` leak in Volume.cpp when a
+      damaged root is refused (from #1802's automated review).
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being
