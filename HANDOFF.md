@@ -1026,6 +1026,50 @@ again (the test copies are gone with the 2026-11-26 image).
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
+## Power saving and sleep (future project)
+
+The user's plan (2026-12-23): once all our own additions are merged into
+RenkuOS, we may lead this work. Until then: watch what others add, and look
+at the first item below. The sleep issue in this repository is #7.
+
+State of RenkuOS main on 2026-12-23, read in the code:
+- Works: slower and resting CPUs when idle, screen off through the screen
+  saver settings (if the graphics driver can), and closing the lid (#530):
+  screen off, scheduler in power saving mode, Wi-Fi down; undone on opening.
+  It does not sleep. No test of the lid on this MacBook is on record.
+- The power button only shuts down. Deskbar's "Suspend" is built only with
+  APM and does nothing.
+- Sleep: only suspend to idle (#1660, merged 2026-12-22, `systemsleep`). No
+  driver is suspended (the device manager never calls the `suspend` and
+  `resume` hooks) and none registers as a wake source, so only a timeout
+  ends it. Its author measured no saving yet. The author plans the
+  devices' suspend, then the drivers, then wake sources, as separate PRs.
+- ACPI sleep states are used for power off only. No automatic sleep, no
+  hibernate found.
+
+To do:
+1. HWP (the CPU's own speed control) is off on the MacBook since build 4020;
+   in 3772 it was on ("HWP active" in the syslog). It came with #1538, which
+   tells the firmware through `_OSC` or `_PDC` before it turns HWP on, to
+   prevent freezes on some laptops. Here both fail: "SSDT ... Table is
+   already loaded" (AE_ALREADY_EXISTS) in `_PR.CPU0.GCAP`, so HWP stays off.
+   intel_pstates sets the speed itself instead, with the same maximum
+   (boost 36). The effect on battery and speed is not measured. Next: find
+   out why the table counts as loaded. Don't just skip the check: it is
+   there to prevent freezes.
+2. Close the lid on the MacBook: does the backlight go off, and do Wi-Fi and
+   the screen come back?
+3. Later, for sleep: our drivers need suspend and resume (keyboard, sound,
+   camera, Wi-Fi), and the lid, power button or keyboard must wake it.
+
+Open PRs to watch, with every PR check and every merge of main:
+- #1746 (ltouati): suspend and resume hooks for graphics drivers.
+- #1460 (ltouati): backlight off with the lid closed, clamshell mode
+  (Haswell only).
+- #1697 (ltouati): keep Wi-Fi connected with the lid closed.
+- #1787 (felipedbene): intel_pstates without HWP on some firmware.
+- The follow-ups of #1660 by atomozero: not opened yet.
+
 ## Checking file systems that are not BFS (idea, not started)
 
 Read in the tree on 2026-12-22, nothing tested:

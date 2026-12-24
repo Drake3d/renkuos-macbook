@@ -136,6 +136,15 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       not unmounted cleanly, as BFS does. Not now: about 30 file system PRs
       are open. See HANDOFF.md, "Checking file systems that are not BFS".
 
+## Power saving and sleep (see HANDOFF.md, same title)
+
+- [ ] Find out why HWP is off on the MacBook since build 4020 (#1538's `_OSC`
+      and `_PDC` fail there), and suggest a fix.
+- [ ] Test closing the lid on the MacBook.
+- [ ] Watch the power PRs: #1746, #1460, #1697, #1787 and the follow-ups of
+      #1660.
+- [ ] Once all our additions are merged: decide whether we lead this work.
+
 ## APFS driver (kernel driver since 2026-12-19; PR waits for #1556)
 
 See apfs-pr/in-kernel-plan.md.
