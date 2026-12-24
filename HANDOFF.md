@@ -1,6 +1,10 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24 (RenkuOS main `574549a9fa` merged, tested on the
+Last updated 2026-12-24, evening: the sound PR #1813 and the BFS PR #1802 are
+merged; #1791 has both approvals and waits for a maintainer; RenkuOS main
+`bac79fed01` merged, tested on the MacBook as build 4024 and pushed as
+`f221489fcd`; #1961 passes all checks and needs two formal approvals.
+Earlier that day (RenkuOS main `574549a9fa` merged, tested on the
 MacBook as build 4023 and pushed as `730466ff39`; #1790 merged; the sound
 PR #1813 was rebased after a conflict, passes all checks and needs a new
 approval; SPI part 2, #1961, got its size label and 12akakor's review, was
@@ -152,12 +156,19 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     `8311c3da5e` (apple_spi: the garbled answers, see SPI part 2 below;
     hrev60072_4022). Both tested on the MacBook and pushed 2026-12-23.
     Then RenkuOS `main` `574549a9fa` (34 merges) was merged: `730466ff39`
-    (2026-12-24), the tip. One conflict, in the hda driver's
+    (2026-12-24). One conflict, in the hda driver's
     hda_send_verbs(): #1935 added immediate commands with their own
     `pio_lock` for newer Intel chips, where we take `verb_lock`. Both are
     kept: the immediate path returns first, `verb_lock` covers only the
     CORB path. Built from scratch, q35/UEFI check passed, installed on the
     MacBook with pkgman (hrev60072_4023): speakers, headphones and
+    recording work. Pushed after that test.
+    Then RenkuOS `main` `bac79fed01` (56 merges, with our #1813 and #1802)
+    was merged: `f221489fcd` (2026-12-24), the tip. One conflict, in
+    hda_cs8409.cpp: main's version was taken, with `TRACE_CS8409` switched
+    on. That line is now the only difference from main in the hda driver,
+    and the bfs folder has none. Built from scratch, q35/UEFI check passed,
+    installed with pkgman (hrev60072_4024): speakers, headphones and
     recording work. Pushed after that test.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
@@ -498,8 +509,9 @@ downloading Xcode again, opening it and accepting the license fixed it.
        Co-Authored-By line to go and for a FAT32 run on real hardware.
        Both done on 2026-12-23 (fat-test/fat-test.sh here, all passed on
        the MacBook), pushed, description updated, reply posted. The
-       approval survived the push. 12akakor says it needs a second one
-       (§4). Content: only the
+       approval survived the push. 12akakor approved it too on 2026-12-24
+       and asked for a sentence about reverting: added to the description.
+       It has the two approvals of §4 and waits for a maintainer. Content: only the
        `dosfs_open` hunk (the mkdir half is in main as d213889ecb).
        Reproduced in QEMU: main's driver panics (msdosfs_fat.c:413) on
        `cp` onto a file of a `mount -ro` FAT32 volume; the fixed one
@@ -550,7 +562,12 @@ downloading Xcode again, opening it and accepting the license fixed it.
        with it names one older, minor leak, not caused by the PR:
        Volume.cpp:285, Mount() doesn't delete `fRootNode` when its
        InitCheck() fails. Left for a follow-up. #1962 (Coldfirex) also
-       changes bfs Inode.cpp; at the last check #1802 merged cleanly.
+       changes bfs Inode.cpp.
+       MERGED 2026-12-24 by KevinAdams05, who approved it after running
+       small_data_test.sh (1 failure on main, 11 of 11 pass with the PR) and
+       150 damaged images in bfs_shell. For the next PRs they ask for a
+       one-sentence revert plan and only `Assisted-by:` for Claude. They
+       also name the `fRootNode` leak as older than the PR.
     5. #1813 `pr/hda-cs8409` (opened 2026-12-22 on main `41e3a916cf`,
        worktree /Volumes/Source/pr-sound, 1,444 lines): the CS8409 sound.
        Two commits: `9cc0d55cfe` "hda: send one set of verbs at a time"
@@ -618,6 +635,7 @@ downloading Xcode again, opening it and accepting the license fixed it.
          dismissed 12akakor's approval (they count as a write-access
          account); the reply asks them to look again. The old commits are
          in the local branch `hda-cs8409-before-rebase` on the M1 Mac.
+       - 12akakor approved `23dd0f247f` and MERGED it on 2026-12-24.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -835,6 +853,9 @@ Details, test results, the next MacBook test and the PR conditions:
   Pairing, numeric comparison), encryption, ACL data both ways. Package
   `broadcom_bluetooth.hpkg` (install with pkgman). Debugging:
   "trace_packets true" in ~/config/settings/kernel/drivers/bcm_uart.
+  Overlap: DruSatori opened #2016-#2019 on 2026-12-24, `h4bcm`, an H4
+  driver for the Raspberry Pi 4's Broadcom Bluetooth, with a patch file
+  loader meant to be shared. Compare with it before offering ours.
 
 ## Standalone drivers and edits to RenkuOS code
 
@@ -1024,6 +1045,10 @@ Each item ends with its issue(s) on github.com/Drake3d/renkuos-macbook.
    test with IPv6 on. Open on 2026-12-20: issue #1594 (pkgman does not
    fall back to IPv4), PRs #1724 (on-link neighbours) and #1462
    (net_server IPv4 autoconfiguration), all in RenkuOS/Source.
+   2026-12-24: #1724, #1665 (a TCP connect fails at once when the network
+   reports the host unreachable) and #1815 (pkgman falls back to IPv4) are
+   merged and in build 4024. Still open: #1462, and issue #1594 is not
+   closed yet. Not retested with IPv6 on.
 13. Wi-Fi chip stuck after a session that ended suddenly (2026-12-20):
    in the next starts brcmfmac logged "chip does not answer (chip ID
    reads all ones)" and there was no Wi-Fi device. The PCI subsystem ID
@@ -1103,12 +1128,16 @@ To do:
    camera, Wi-Fi), and the lid, power button or keyboard must wake it.
 
 Open PRs to watch, with every PR check and every merge of main:
-(Last looked at 2026-12-24: none merged yet.)
+(Last looked at 2026-12-24, evening.)
 - #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
-  an automated review; fixes pushed, waits for the next review.
+  an automated review; fixes pushed, new commits on 2026-12-24, waits for
+  the next review.
 - #1460 (ltouati): backlight off with the lid closed, clamshell mode
   (Haswell only).
-- #1697 (ltouati): keep Wi-Fi connected with the lid closed. Approved.
+- #1697 (ltouati): MERGED 2026-12-24, in build 4024. Wi-Fi now stays
+  connected with the lid closed, and the machine stays reachable on the
+  network. For the old behavior, set `lid_closed_disable_wifi true` in
+  ~/config/settings/power_daemon. Not tested on the MacBook.
 - #1787 (felipedbene): intel_pstates without HWP on some firmware. Failed
   an automated review on 2026-12-24, no change since.
 - The follow-ups of #1660 by atomozero: not opened yet.

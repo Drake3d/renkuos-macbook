@@ -82,7 +82,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] SPI part 3 (keyboard and trackpad driver) once #1961 is merged; include
       `8311c3da5e`.
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
-      then merge `main`, build from scratch and test with IPv6 on. Until
+      then merge `main`, build from scratch and test with IPv6 on. Build 4024
+      has all but #1462. Until
       then the MacBook stays on IPv4.
 - [x] Merges `86d829f215` and `46ae88ba85` (RenkuOS `cc50fe7341`) pushed
       2026-12-21.
@@ -99,9 +100,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       pushed (2026-12-22).
 - [x] `50714db765` (SPI settings under the bus lock) tested
       (hrev60072_3771) and pushed (2026-12-22).
-- [ ] #1813 sound PR: rebased onto main after #1935 conflicted, tested on
-      the MacBook and pushed (2026-12-24, `23dd0f247f`). All checks pass;
-      needs a new approval; 12akakor was asked to look again.
+- [x] #1813 sound PR: rebased, tested on the MacBook, approved and merged
+      (2026-12-24).
 - [ ] Follow-ups promised on #1813: retry a failed amplifier write, drain
       `response_sem` before sending, copy only the newest buffer, the lock
       commit as its own PR after a test on the Dell, and a comment that
@@ -123,24 +123,28 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       and answered (2026-12-23). The approval survived the push.
 - [x] #1789 merged (2026-12-23).
 - [x] #1790 merged (2026-12-24).
-- [ ] #1791 and #1802 have one approval each and green checks; they may
-      need a second one (§4). They wait for a maintainer to merge.
+- [ ] #1791 has both approvals, green checks and the revert sentence
+      (2026-12-24). It waits for a maintainer to merge.
 - [x] #1790 and #1802: the Co-Authored-By line stays (the user, 2026-12-23).
 - [x] `f3b093b853` (RenkuOS `f3caf70166`) built, installed from the REPO stick
       (hrev60072_4020), tested and pushed (2026-12-23).
 - [x] `730466ff39` (RenkuOS `574549a9fa`) built, installed from the REPO stick
       (hrev60072_4023), sound and recording tested, pushed (2026-12-24).
-- [ ] Next merge of RenkuOS main: take main's version of #1791 and the others
-      once they land.
-- [ ] #1802 BFS small data follow-up (opened 2026-12-22): CI green,
-      Coldfirex: no blockers, and their kernel tests (two VMs, a laptop,
-      stress runs) all pass; approved by DruSatori 2026-12-23.
+- [x] `f221489fcd` (RenkuOS `bac79fed01`) built, installed from the REPO stick
+      (hrev60072_4024), sound and recording tested, pushed (2026-12-24).
+- [ ] Next merge of RenkuOS main: take main's version of #1791 once it lands.
+- [x] #1802 BFS small data follow-up: approved by DruSatori and KevinAdams05,
+      merged (2026-12-24).
+- [ ] New PRs: put a one-sentence revert plan in the description, and only
+      `Assisted-by:` for Claude (KevinAdams05).
 - [ ] Maybe: follow-up BFS fix for the `fRootNode` leak in Volume.cpp when a
-      damaged root is refused (from #1802's automated review).
+      damaged root is refused (named by two reviewers of #1802).
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being
       built in its own repository (Drake3d/renku-backup).
+- [ ] Bluetooth: compare our bcm_uart with DruSatori's h4bcm (#2016-#2019)
+      before offering ours.
 - [ ] Idea: let brcmfmac recover a stuck Wi-Fi chip (HANDOFF.md, item 13).
 - [ ] Idea (the user's, 2026-12-22): check FAT and exFAT volumes that were
       not unmounted cleanly, as BFS does. Not now: about 30 file system PRs
@@ -150,8 +154,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 
 - [ ] Find out why HWP is off on the MacBook since build 4020 (#1538's `_OSC`
       and `_PDC` fail there), and suggest a fix.
-- [ ] Test closing the lid on the MacBook.
-- [ ] Watch the power PRs: #1746, #1460, #1697, #1787 and the follow-ups of
+- [ ] Test closing the lid on the MacBook. Since build 4024 Wi-Fi should stay
+      connected with the lid closed (#1697).
+- [ ] Watch the power PRs: #1746, #1460, #1787 (#1697 is merged) and the follow-ups of
       #1660.
 - [ ] Once all our additions are merged: decide whether we lead this work.
 
