@@ -45,18 +45,21 @@ write32(pch_spi_info* bus, uint32 offset, uint32 value)
 }
 
 
-static void
+//!	Returns whether this changed the level of the line.
+static bool
 set_chip_select(pch_spi_info* bus, const spi_device_config* config,
 	bool assert)
 {
 	// The line is active low unless the device says otherwise.
 	bool high = assert == ((config->mode & SPI_CS_HIGH) != 0);
-	uint32 value = read32(bus, PCH_LPSS_CS_CONTROL) | LPSS_CS_SW_MODE;
+	uint32 oldValue = read32(bus, PCH_LPSS_CS_CONTROL);
+	uint32 value = oldValue | LPSS_CS_SW_MODE;
 	if (high)
 		value |= LPSS_CS_HIGH;
 	else
 		value &= ~LPSS_CS_HIGH;
 	write32(bus, PCH_LPSS_CS_CONTROL, value);
+	return ((oldValue ^ value) & LPSS_CS_HIGH) != 0;
 }
 
 
@@ -106,6 +109,12 @@ configure_port(pch_spi_info* bus, const spi_device_config* config)
 	if ((config->mode & SPI_CPHA) != 0)
 		sscr1 |= SSCR1_SPH;
 
+	// The line is still at the released level of the last device, or the one
+	// from init_bus(). If this device has the other polarity, that selects
+	// it: release it first, so that its message starts with an edge.
+	if (set_chip_select(bus, config, false))
+		spin(10);
+
 	// The port must be disabled while it is reconfigured.
 	write32(bus, PCH_SSP_SSCR0, sscr0 & ~SSCR0_SSE);
 	write32(bus, PCH_SSP_SSCR1, sscr1);
@@ -124,6 +133,30 @@ configure_port(pch_spi_info* bus, const spi_device_config* config)
 		"mode %u\n", divider, bus->clock / divider, config->bits_per_word,
 		config->mode);
 	return B_OK;
+}
+
+
+//!	Waits until the port is done with the last word: it may arrive in the
+//	receive FIFO before its last clock is over.
+static void
+wait_until_idle(pch_spi_info* bus, const spi_device_config* config)
+{
+	// No more than a word can be left on the wire. The port may run slower
+	// than asked, see configure_port().
+	uint32 speed = min_c(config->speed_hz, bus->clock);
+	bigtime_t deadline = system_time() + 10
+		+ (bigtime_t)config->bits_per_word * 1000000 / speed;
+	while (true) {
+		// Take the time first, see pio_transfer().
+		bigtime_t now = system_time();
+		if ((read32(bus, PCH_SSP_SSSR) & SSSR_BSY) == 0)
+			return;
+		if (now > deadline) {
+			// All words are in, so the message is still good.
+			ERROR("port still busy after the last word\n");
+			return;
+		}
+	}
 }
 
 
@@ -201,6 +234,7 @@ pio_transfer(pch_spi_info* bus, const spi_device_config* config,
 		}
 	}
 
+	wait_until_idle(bus, config);
 	return B_OK;
 }
 
@@ -255,6 +289,7 @@ transfer(spi_bus_cookie cookie, const spi_device_config* config,
 struct spi_crs {
 	bool				found;
 	spi_device_config	config;
+	acpi_handle			device;		// the device the resource belongs to
 	acpi_handle			controller;
 	char				source[64];	// the controller as the resource names it
 };
@@ -305,7 +340,9 @@ parse_crs(ACPI_RESOURCE* resource, void* context)
 	crs->source[0] = '\0';
 	if (spi.ResourceSource.StringPtr != NULL) {
 		strlcpy(crs->source, spi.ResourceSource.StringPtr, sizeof(crs->source));
-		gACPI->get_handle(NULL, spi.ResourceSource.StringPtr, &crs->controller);
+		// The name may be relative to the device.
+		gACPI->get_handle(crs->device, spi.ResourceSource.StringPtr,
+			&crs->controller);
 	}
 
 	return AE_OK;
@@ -346,6 +383,7 @@ scan_device(scan_context* context, acpi_handle object, const char* path,
 	}
 
 	spi_crs crs = {};
+	crs.device = object;
 	status_t status = gACPI->walk_resources(object, (ACPI_STRING)"_CRS",
 		parse_crs, &crs);
 	if (status != B_OK || !crs.found) {
