@@ -54,6 +54,9 @@
 #	define TRACE(a...)
 #endif
 #define ERROR(a...) dprintf("hda: cs8409: " a)
+// What chips answered, output changes, and what "apple_debug" in
+// hda.settings turns on.
+#define TRACE_ALWAYS(a...) dprintf("hda: cs8409: " a)
 
 
 #define CIRRUS_VENDOR_ID			0x1013
@@ -347,7 +350,7 @@ i2c_write(hda_codec* codec, uint8 address, uint8 reg, uint8 value)
 		ERROR("I2C 0x%02x: write 0x%02x <- 0x%02x timed out\n", address, reg,
 			value);
 	} else if (sDebug) {
-		TRACE("I2C 0x%02x: 0x%02x <- 0x%02x\n", address, reg, value);
+		TRACE_ALWAYS("I2C 0x%02x: 0x%02x <- 0x%02x\n", address, reg, value);
 	}
 	return status;
 }
@@ -538,29 +541,30 @@ dump_state(hda_codec* codec)
 		0x1c, 0x6b, 0x71, 0x82
 	};
 	for (size_t i = 0; i < B_COUNT_OF(kCoefs); i++)
-		TRACE("state: coef 0x%02x = 0x%04x\n", kCoefs[i],
+		TRACE_ALWAYS("state: coef 0x%02x = 0x%04x\n", kCoefs[i],
 			read_coef(codec, kCoefs[i]));
 
 	static const uint32 kNodes[] = {
 		CS8409_NODE_SPEAKERS_A, CS8409_NODE_SPEAKERS_B
 	};
 	for (size_t i = 0; i < B_COUNT_OF(kNodes); i++) {
-		TRACE("state: node 0x%02" B_PRIx32 " format 0x%04" B_PRIx32
+		TRACE_ALWAYS("state: node 0x%02" B_PRIx32 " format 0x%04" B_PRIx32
 			", stream/channel 0x%02" B_PRIx32 "\n", kNodes[i],
 			read_verb(codec, kNodes[i], VID_GET_CONVERTER_FORMAT) & 0xffff,
 			read_verb(codec, kNodes[i], VID_GET_CONVERTER_STREAM_CHANNEL)
 				& 0xff);
 	}
 	uint32 group = codec->audio_groups[0]->widget.node_id;
-	TRACE("state: function group power 0x%02" B_PRIx32 ", GPIO data 0x%02"
-		B_PRIx32 ", mask 0x%02" B_PRIx32 ", direction 0x%02" B_PRIx32 "\n",
+	TRACE_ALWAYS("state: function group power 0x%02" B_PRIx32
+		", GPIO data 0x%02" B_PRIx32 ", mask 0x%02" B_PRIx32
+		", direction 0x%02" B_PRIx32 "\n",
 		read_verb(codec, group, VID_GET_POWER_STATE) & 0xff,
 		read_verb(codec, group, VID_GET_GPIO_DATA) & 0xff,
 		read_verb(codec, group, VID_GET_GPIO_EN) & 0xff,
 		read_verb(codec, group, VID_GET_GPIO_DIR) & 0xff);
-	TRACE("state: coef 0x6c = 0x%04x\n", read_coef(codec, 0x6c));
-	TRACE("state: pin 0x24 control 0x%02" B_PRIx32 ", pin 0x25 control 0x%02"
-		B_PRIx32 "\n",
+	TRACE_ALWAYS("state: coef 0x6c = 0x%04x\n", read_coef(codec, 0x6c));
+	TRACE_ALWAYS("state: pin 0x24 control 0x%02" B_PRIx32
+		", pin 0x25 control 0x%02" B_PRIx32 "\n",
 		read_verb(codec, CS8409_PIN_SPEAKERS_A, VID_GET_PIN_WIDGET_CONTROL)
 			& 0xff,
 		read_verb(codec, CS8409_PIN_SPEAKERS_B, VID_GET_PIN_WIDGET_CONTROL)
@@ -573,7 +577,7 @@ dump_state(hda_codec* codec)
 		i2c_read(codec, address, AMP_DAC_CONTROL, &dac);
 		i2c_read(codec, address, AMP_DAC_VOLUME, &volume);
 		i2c_read(codec, address, AMP_STATUS, &status);
-		TRACE("state: amplifier 0x%02x power 0x%02x, DAC 0x%02x, volume "
+		TRACE_ALWAYS("state: amplifier 0x%02x power 0x%02x, DAC 0x%02x, volume "
 			"0x%02x, status 0x%02x\n", address, power, dac, volume, status);
 	}
 }
@@ -817,7 +821,7 @@ headphone_codec_init(hda_codec* codec)
 		ERROR("the headphone codec does not answer\n");
 		return false;
 	}
-	TRACE("headphone codec: device 0x%02x, revision 0x%02x\n", device,
+	TRACE_ALWAYS("headphone codec: device 0x%02x, revision 0x%02x\n", device,
 		revision);
 
 	codec_write(codec, 0x1103, 0x22);	// PWR_CTL3
@@ -1087,10 +1091,10 @@ select_output(hda_codec* codec, hda_stream* stream, output_type output)
 
 	send_verb(codec, CS8409_NODE_VENDOR, VID_SET_PROCESSING_STATE, 1);
 	if (output == OUTPUT_SPEAKERS) {
-		TRACE("sound to the speakers\n");
+		TRACE_ALWAYS("sound to the speakers\n");
 		speakers_on(codec, stream);
 	} else if (output == OUTPUT_HEADPHONES) {
-		TRACE("sound to the headphones\n");
+		TRACE_ALWAYS("sound to the headphones\n");
 		headphones_on(codec, stream);
 	}
 	sOutput = output;
@@ -1181,8 +1185,8 @@ hda_cs8409_init(hda_codec* codec)
 		}
 		amplifier_power_down(codec, address);
 	}
-	TRACE("%d of %d amplifiers answered\n", answered,
-		(int)B_COUNT_OF(kAmplifiers));
+	TRACE_ALWAYS("MacBookPro14,1: %d of %d speaker amplifiers answered\n",
+		answered, (int)B_COUNT_OF(kAmplifiers));
 
 	sHeadphoneCodec = headphone_codec_init(codec);
 	if (sHeadphoneCodec) {
@@ -1296,8 +1300,8 @@ log_level(hda_stream* stream)
 			}
 		}
 	}
-	TRACE("audio level: peak 0x%08" B_PRIx32 " in %" B_PRIu64 " frames\n",
-		peak, stream->frames_count);
+	TRACE_ALWAYS("audio level: peak 0x%08" B_PRIx32 " in %" B_PRIu64
+		" frames\n", peak, stream->frames_count);
 }
 
 
