@@ -81,6 +81,11 @@ struct hda_controller {
 	rirb_t*			rirb;
 	uint32*			stream_positions;
 
+	bool			pio_commands;
+		// verbs go through the immediate command registers, not the CORB
+	mutex			pio_lock;
+		// serializes immediate commands; initialized in init_driver()
+
 	hda_codec*		codecs[HDA_MAX_CODECS + 1];
 	hda_codec*		active_codec;
 	uint32			num_codecs;
