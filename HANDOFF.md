@@ -1213,6 +1213,25 @@ To do:
    the screen come back?
 3. Later, for sleep: our drivers need suspend and resume (keyboard, sound,
    camera, Wi-Fi), and the lid, power button or keyboard must wake it.
+4. The screen turns off when idle and comes back with the mouse or keyboard
+   (seen by the user, 2026-12-24). By default the screen saver starts after
+   15 minutes, and the display is turned off 5 minutes later. Not known: does
+   the backlight go off too? Look in a dark room: a faint glow means it is
+   still on. #1460 says that it stays on with the Haswell chips and fixes it
+   for those only, so ours (Sunrise Point) may need the same kind of fix.
+5. Idea (the user, 2026-12-24): a Power preferences panel. There is none in
+   the tree, and no open PR for one was found. Not started, not decided.
+   The settings are spread out today:
+   - screen off when idle: ScreenSaver preferences
+   - brightness: Screen preferences
+   - power saving mode of the scheduler: ProcessController, `power`
+   - battery and low battery warnings: PowerStatus
+   - closing the lid: only the text file ~/config/settings/power_daemon
+     (`lid_closed_low_power`, `lid_closed_disable_wifi`)
+   A first version could be the lid settings, as they have no window at all;
+   sleep and hibernate follow when RenkuOS has them. Check first that
+   power_daemon notices changed settings. Ask the RenkuOS developers before
+   starting: ltouati works on the lid and plans hibernate (#1971).
 
 Open PRs to watch, with every PR check and every merge of main:
 (Last looked at 2026-12-24, evening.)
