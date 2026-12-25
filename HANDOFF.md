@@ -1,7 +1,13 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-25, 07:30: nothing changed on the seven open PRs, and
-RenkuOS main is still at `bec45c8f90`. Ten bugs reported by the "modern BeOS"
+Last updated 2026-12-25, 11:00: still none of the seven open PRs merged. All
+checks are green and there are no new comments; six are ready to merge, and
+#2057 still shows "review required" in spite of two approvals. RenkuOS main
+is at `146c441cac` (only #1727, a btrfs build fix, is new), not merged into
+`macbook`. New PRs by others that may matter are listed under "Other
+people's PRs".
+Before that (07:30): nothing changed on the seven open PRs, and
+RenkuOS main was still at `bec45c8f90`. Ten bugs reported by the "modern BeOS"
 project (eleven with a later one in DeskCalc) are confirmed in the source and listed as possible work (see that
 section). New rule: open PRs as drafts first (see "Rules we work by").
 Before that (05:00): 12akakor approved #2091 as well. Still none
@@ -767,6 +773,18 @@ downloading Xcode again, opening it and accepting the license fixed it.
 
 ## Other people's PRs (checked 2026-12-18, all 329 open ones; again 2026-12-21, 344)
 
+New on 2026-12-25 (descriptions read, code not compared or tested):
+- #2137 (ltouati): Space in Tracker opens a Quick Look previewer, through
+  messages to `application/x-vnd.RenkuOS-QuickLook`. Tansu could support the
+  same later.
+- #2134 (Coldfirex): BFS, frees an inode whose vnode cannot be published.
+  Edits `BPlusTree.cpp`, `Inode.cpp` and `Inode.h`; #2057 changes other
+  files.
+- #2141, #2142, #2144 (zelenoviy): x86 kernel (unmapping large ranges,
+  floating-point control words across syscalls, the CPUs' time stamp
+  counters). Once they are in main, test the next MacBook build with extra
+  care.
+
 New on 2026-12-21, comparing changed lines, not only files:
 - #1438 (ltouati) adds the same `period == 0` guard in
   `intel_get_brightness()` as our Kaby Lake commit, on the same lines
@@ -1444,7 +1462,7 @@ To do:
    starting: ltouati works on the lid and plans hibernate (#1971).
 
 Open PRs to watch, with every PR check and every merge of main:
-(Last looked at 2026-12-25, 07:20: nothing new. #1746 and #1787 are approved
+(Last looked at 2026-12-25, 10:55: nothing new. #1746 and #1787 are approved
 with green checks; #1460 needs a review and fails the policy check.)
 - #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
   an automated review; fixes pushed on 2026-12-24. Approved since, not
