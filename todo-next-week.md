@@ -75,7 +75,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       as #1961 (2026-12-23).
 - [x] #1961: label added, 12akakor's question about the code's origin
       answered, pch_i2c's copyright line added and pushed (2026-12-24).
-- [ ] #1961 needs two formal approvals (12akakor's was only a comment).
+- [ ] #1961: approved by DruSatori (2026-12-24); 12akakor's approval was a
+      comment. Waits for the merge.
       Watch for their boot test on a ThinkPad X270.
 - [ ] Follow-ups promised on #1961: scan ACPI once for all SPI ports; limit
       large slow transfers.
@@ -123,8 +124,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       and answered (2026-12-23). The approval survived the push.
 - [x] #1789 merged (2026-12-23).
 - [x] #1790 merged (2026-12-24).
-- [ ] #1791 has both approvals, green checks and the revert sentence
-      (2026-12-24). It waits for a maintainer to merge.
+- [ ] #1791 has three approvals (dcbeckman, 12akakor, DruSatori), green
+      checks and the revert sentence (2026-12-24). Waits for the merge.
 - [x] #1790 and #1802: the Co-Authored-By line stays (the user, 2026-12-23).
 - [x] `f3b093b853` (RenkuOS `f3caf70166`) built, installed from the REPO stick
       (hrev60072_4020), tested and pushed (2026-12-23).
@@ -139,14 +140,17 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] New PRs: put a one-sentence revert plan in the description, and only
       `Assisted-by:` for Claude (KevinAdams05).
 - [x] BFS fix for the `fRootNode` leak: #2042, merged (2026-12-24).
-- [ ] #2057 (BFS journal after a failed mount): approved by 12akakor, waits
-      for the merge.
+- [ ] #2057 (BFS journal after a failed mount): approved by 12akakor and
+      DruSatori (2026-12-24). GitHub still says "review required", cause
+      not known. Follow-up asked by both: drop the bitmap repair of a
+      refused mount instead of writing it.
 - [ ] #2079 (FAT panic when a block can't be read): approved by 12akakor
-      (2026-12-24), waits for the merge.
-- [ ] #2091 (FAT past 4 GiB on 32 bit): opened 2026-12-24, needs two
-      approvals.
-- [ ] #2093 (garbled screen on the 2011 MacBook Air): opened 2026-12-24,
-      needs a review. Once it is in the RenkuOS version on the Air, remove
+      and DruSatori (2026-12-24), waits for the merge. Both ask for
+      B_IO_ERROR in dosfs_mkdir() as a follow-up.
+- [ ] #2091 (FAT past 4 GiB on 32 bit): approved by DruSatori
+      (2026-12-24), may need a second approval.
+- [ ] #2093 (garbled screen on the 2011 MacBook Air): approved by
+      DruSatori (2026-12-24), waits for the merge. Once it is in the RenkuOS version on the Air, remove
       the test driver there (HANDOFF.md, "MacBook Air 2011").
 - [ ] Later: let intel_extreme find the internal panel of that Air
       (brightness, screen off).
@@ -161,8 +165,10 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] MacBook results posted on #1828 and #1892 (2026-12-24).
 - [x] FAT driver's panic on a damaged stick: fixed, build 4029 tested on the
       MacBook, pushed as `dd933e6f18` (2026-12-24).
-- [ ] #2080 (that fix): opened 2026-12-24, needs two approvals. Adapt it or
-      #1791, whichever lands second.
+- [ ] #2080 (that fix): approved by DruSatori (2026-12-24), may need a second
+      approval. Adapt it or #1791, whichever lands second. DruSatori asks for
+      a one-line comment at `status = B_OK` in dosfs_remove_vnode(): add it
+      with that change, as a push now would cancel the approval.
 - [ ] Decide on the crash when a file is created during a pull (HANDOFF.md,
       "Pulled and failing USB sticks").
 - [ ] Maybe: a follow-up so FAT respects the dirty mark when mounting.

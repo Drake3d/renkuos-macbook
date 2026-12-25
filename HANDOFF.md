@@ -1,6 +1,10 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, end of the day: RenkuOS arm64 builds on the M1 Mac
+Last updated 2026-12-24, 22:20: DruSatori approved all seven open PRs
+(#1791, #1961, #2057, #2079, #2080, #2091, #2093), no blockers, none merged
+yet. #1556 (what APFS waits for) is approved too, not merged. RenkuOS main
+is at `e2d39e62de`, not merged into `macbook` yet.
+Before that: RenkuOS arm64 builds on the M1 Mac
 and starts in a VM there; the plan for Apple's own hardware is written down.
 See "arm64 on Apple Silicon".
 Before that: the user's 2011 MacBook Air shows a right
@@ -1337,10 +1341,12 @@ To do:
    starting: ltouati works on the lid and plans hibernate (#1971).
 
 Open PRs to watch, with every PR check and every merge of main:
-(Last looked at 2026-12-24, evening.)
+(Last looked at 2026-12-24, 22:20.)
 - #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
-  an automated review; fixes pushed, new commits on 2026-12-24, waits for
-  the next review.
+  an automated review; fixes pushed on 2026-12-24. Approved since, not
+  merged yet.
+- #1467 (ltouati): MERGED 2026-12-24. Automatic brightness from an ACPI
+  light sensor. Not checked whether the MacBook has one it can use.
 - #1460 (ltouati): backlight off with the lid closed, clamshell mode
   (Haswell only).
 - #1697 (ltouati): MERGED 2026-12-24, in build 4024. Wi-Fi now stays
