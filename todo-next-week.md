@@ -133,7 +133,7 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] `f221489fcd` (RenkuOS `bac79fed01`) built, installed from the REPO stick
       (hrev60072_4024), sound and recording tested, pushed (2026-12-24).
 - [ ] Next merge of RenkuOS main: take main's version of #2042, and of #1791,
-      #2057, #2079, #1828 and #1892 once they land.
+      #2057, #2079, #2080, #1828 and #1892 once they land.
 - [x] #1802 BFS small data follow-up: approved by DruSatori and KevinAdams05,
       merged (2026-12-24).
 - [ ] New PRs: put a one-sentence revert plan in the description, and only
@@ -146,10 +146,15 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] Builds 4025 to 4028 (2026-12-24): 4026 and 4028 tested on the MacBook
       and pushed as `913c3e6a4b`, with #1828 and #1892 by DruSatori.
 - [x] MacBook results posted on #1828 and #1892 (2026-12-24).
-- [ ] Decide on two more fixes: the FAT driver's panic on a damaged stick,
-      and the crash when a file is created during a pull (HANDOFF.md,
+- [x] FAT driver's panic on a damaged stick: fixed, build 4029 tested on the
+      MacBook, pushed as `dd933e6f18` (2026-12-24).
+- [ ] #2080 (that fix): opened 2026-12-24, needs two approvals. Adapt it or
+      #1791, whichever lands second.
+- [ ] Decide on the crash when a file is created during a pull (HANDOFF.md,
       "Pulled and failing USB sticks").
-- [ ] NEW-TEST: format the 2 GB partition as BFS again, named BFSTEST1.
+- [ ] Maybe: a follow-up so FAT respects the dirty mark when mounting.
+- [x] NEW-TEST: the 2 GB partition was formatted again (2026-12-24); check
+      that it is BFS and named BFSTEST1 before the next BFS test.
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being

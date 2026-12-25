@@ -1,9 +1,11 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, night: two BFS fixes (#2042, merged; #2057, one
-approval) and a FAT fix (#2079) sent to RenkuOS; the MacBook runs build 4028,
-which also has two USB fixes by DruSatori (#1828, #1892); `macbook` is
-pushed as `913c3e6a4b`. Next: see "Pulled and failing USB sticks".
+Last updated 2026-12-24, late: a damaged FAT volume no longer stops the
+system: opened as #2080, tested on the MacBook with build 4029, `macbook`
+pushed as `dd933e6f18`. Next: see "Pulled and failing USB sticks".
+Earlier that night: two BFS fixes (#2042, merged; #2057, one
+approval) and a FAT fix (#2079) sent to RenkuOS; build 4028 also has two
+USB fixes by DruSatori (#1828, #1892).
 Earlier that evening: the sound PR #1813 and the BFS PR #1802 are
 merged; #1791 has both approvals and waits for a maintainer; RenkuOS main
 `bac79fed01` merged, tested on the MacBook as build 4024 and pushed as
@@ -174,10 +176,11 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     and the bfs folder has none. Built from scratch, q35/UEFI check passed,
     installed with pkgman (hrev60072_4024): speakers, headphones and
     recording work. Pushed after that test.
-    On top of it, six commits, pushed 2026-12-24; the tip is `913c3e6a4b`,
-    the same tree as build 4028: `1137769d62` and `4b25c66a96` (BFS, #2042
+    On top of it, seven commits, pushed 2026-12-24; the tip is `dd933e6f18`,
+    the same tree as build 4029: `1137769d62` and `4b25c66a96` (BFS, #2042
     and #2057), `be4993ea2a` (xhci, #1828), `ab2b6e5f1f` (FAT, #2079),
-    `0235c9397a` and `913c3e6a4b` (vfs and usb_disk, #1892). At the next
+    `0235c9397a` and `913c3e6a4b` (vfs and usb_disk, #1892), and
+    `dd933e6f18` (FAT, #2080, adapted to #1791 in `dosfs_open()`). At the next
     merge of RenkuOS main, take main's version of whatever has landed.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
@@ -661,7 +664,13 @@ downloading Xcode again, opening it and accepting the license fixed it.
     8. #2079 `pr/fat-failed-getblk` (`6aa7c44e2a`, opened 2026-12-24): no
        panic when the FAT driver can't read a block. Details in "Pulled
        and failing USB sticks". High-risk path: needs two approvals.
-    All three branches are in the worktree /Volumes/Source/pr-small on the
+    9. #2080 `pr/fat-no-panic-on-damage` (`9216bbc1fc`, opened 2026-12-24):
+       a damaged FAT volume refuses changes instead of a panic and a
+       remount. Details in "Pulled and failing USB sticks". High-risk path:
+       needs two approvals. It changes the same lines in `dosfs_open()` as
+       #1791: whichever lands second must be adapted, as `dd933e6f18` on
+       `macbook` does it (`CHANGES_REFUSED` in #1791's O_TRUNC check).
+    All four branches are in the worktree /Volumes/Source/pr-small on the
     M1 Mac.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
@@ -1115,7 +1124,8 @@ again (the test copies are gone with the 2026-11-26 image).
 - fat-test/: fat-test.sh, the FAT32 checks for #1791. Run it on RenkuOS from
   a copy outside the FAT32 stick, as it unmounts the stick:
   `bash ~/fat-test.sh /NEWFATVO`.
-- usb-tests/: tests that ERASE partitions on the stick NEW-TEST.
+- usb-tests/: bfs-test.sh and fat-pull.sh ERASE partitions on the stick
+  NEW-TEST.
   bfs-test.sh (#2042, #2057, #1828) and fat-pull.sh (#2079, #1892; it asks
   for four pulls; its argument is the build number it expects, default
   4028). Both save their results next to the script, so start them from
@@ -1123,6 +1133,13 @@ again (the test copies are gone with the 2026-11-26 image).
   it; they are not in git, but on NEWFATVO in bfs-test/. vm/fp-run.sh runs fat-pull.sh in QEMU and pulls the
   virtual stick itself; it expects the layout of the M1 Mac's scratch
   folder and a bfs_shell for the host.
+  fat-damage/run.sh (#2080) erases nothing: it uses the damaged FAT16 image
+  next to it (20 of 400 files marked free) and, if there is one, a partition
+  named FATPULL, where it deletes the folders pull*. It is on NEWFATVO in
+  fat-damage/; its argument is the build number, default 4029. The same in
+  QEMU: vm/dg-run.sh `<iso> <tag> [dg-vm.sh|dgr-vm.sh]` (dgr-vm.sh replaces
+  damaged files). It needs broken.img, a disk image with the unpacked
+  damaged.img as its partition at sector 2048.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
@@ -1197,25 +1214,40 @@ USB on the MacBook, and Tracker then hit a panic in the FAT driver
 - MacBook test of build 4028 with usb-tests/fat-pull.sh: ordinary use, a pull
   before creating directories and a pull while creating them passed, 200 of
   200 older files right. Round 3 left no saved result. Round 4 stopped in
-  the FAT driver's own panic (1. below) when it deleted the directory left
+  the FAT driver's own panic (see below) when it deleted the directory left
   from round 2. The script doesn't delete that directory any more; this
   version has not run on the MacBook.
 
+The damaged stick (#2080): `msdosfs_integrity_error()` called panic(), then a
+thread unmounted the volume by force and mounted it read-only.
+- Only removing the panic() was not enough. The reviewer agent found that the
+  thread could wait forever against a user's unmount and hold up every later
+  mount, and could run on after the driver was unloaded.
+- Now the volume stays mounted and refuses new changes
+  (`mnt_integrity_error`). Data accepted before is still written back,
+  clusters of deleted files are not freed, and the dirty mark stays.
+- Found in a second round, and fixed: replacing a damaged file with a rename
+  deleted the old file and then refused the rest. Operations check the flag
+  only before their first change.
+- Tested in QEMU (usb-tests/vm/dg-run.sh) and on the MacBook with build 4029
+  (usb-tests/fat-damage/run.sh): all passed, with a damaged image file. Not
+  repeated there with a damaged USB stick, as NEW-TEST was formatted.
+- The damage on the stick most likely came from losing power during writes
+  (not proven); 661 copies of a volume taken during writes in QEMU show none.
+
 Open, not started, nobody's PR found for them:
-1. `msdosfs_integrity_error()` calls panic() when the FAT is damaged, so a
-   damaged stick stops the whole system. Switching the volume to read-only,
-   which it does afterwards, would be enough. The same on main. The damage
-   most likely came from the stick losing power during writes (not proven);
-   661 copies of a volume taken during writes in QEMU show none.
-2. `vfs_get_vnode_cache()` uses `partition->Device()->ModifiedQueue()`
+1. `vfs_get_vnode_cache()` uses `partition->Device()->ModifiedQueue()`
    without checking Device(), which is NULL while the disk is being
    removed: panic at 0x118 when a file is created at that moment. Seen once
    in QEMU; described in our comment on #1892.
-3. `sync_clusters()` and `discard_clusters()` in FAT compute a block number
+2. `sync_clusters()` and `discard_clusters()` in FAT compute a block number
    that overflows past 4 GiB on 32 bit x86 (from reading the code).
-4. After a pull, the volume stays mounted until a restart and the log fills
+3. After a pull, the volume stays mounted until a restart and the log fills
    with "could not write back". DruSatori's #1916 (changes requested)
    works on unmounting removed volumes.
+4. RenkuOS's FAT driver doesn't look at the dirty mark when it mounts, so a
+   damaged volume is writable again after it is plugged in anew, until the
+   damage is found again. The next clean unmount then clears the mark.
 
 In the panic screen the MacBook's own keyboard does not work: take a photo
 and hold the power button.
@@ -1364,9 +1396,9 @@ needed for a fresh installation or another machine.
 
 250 GB SanDisk, holds nothing worth keeping. Partitions: BFSTEST1 (2 GB) and
 BFSTEST2 to BFSTEST4 (256 MB each), all BFS. The tests find them by name.
-fat-pull.sh turns the first one into FAT, named FATPULL. After the test of
-2026-12-24 it is damaged: format it as BFS again, named BFSTEST1, and don't
-delete files on it before that (panic 1. above). Don't confuse it with the
+fat-pull.sh turns the first one into FAT, named FATPULL. The user formatted
+it again after the test of 2026-12-24; for the BFS test it must be BFS and
+named BFSTEST1 (not checked). Don't confuse it with the
 REPO stick, which has the same model name.
 
 ## The USB drive ("NEW FAT VOL")
