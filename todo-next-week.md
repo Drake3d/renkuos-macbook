@@ -188,6 +188,22 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       not unmounted cleanly, as BFS does. Not now: about 30 file system PRs
       are open. See HANDOFF.md, "Checking file systems that are not BFS".
 
+## Possible work: bugs from the "modern BeOS" project (2026-12-25)
+
+After the current PRs, on the user's go. Details, order and a correction to
+the first fix are in HANDOFF.md, under the same name.
+
+- [ ] Kernel, 32 bit: panic at start with a 120-pin I/O APIC, and the lock
+      taken twice after it. One PR; test on the Dell.
+- [ ] SoundRecorder: reads past the buffer with mono files, writes past the
+      level array with float sound, and the wrong meter scale.
+- [ ] multi_audio: accept an empty channel list again.
+- [ ] ICOTranslator: 32-bit icons saved wrongly. Maybe later: PNG inside.
+- [ ] WebPTranslator: saving 24-bit and B_RGB32 pictures; after #2060.
+- [ ] Terminal: wrong length of hyperlink ids.
+- [ ] PCXTranslator: palette of 16-color pictures.
+- [ ] MediaPlayer: try to make a playlist skip a file on RenkuOS first.
+
 ## Power saving and sleep (see HANDOFF.md, same title)
 
 - [ ] Find out why HWP is off on the MacBook since build 4020 (#1538's `_OSC`

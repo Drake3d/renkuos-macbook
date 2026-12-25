@@ -1,0 +1,173 @@
+diff --git a/src/add-ons/kernel/drivers/audio/generic/multi.c b/src/add-ons/kernel/drivers/audio/generic/multi.c
+index f6e04c4..7f0fa32 100644
+--- a/src/add-ons/kernel/drivers/audio/generic/multi.c
++++ b/src/add-ons/kernel/drivers/audio/generic/multi.c
+@@ -39,7 +39,9 @@ multi_audio_control_generic(cookie_type* cookie, uint32 op, void* arg, size_t le
+ 					!= B_OK)
+ 				return B_BAD_ADDRESS;
+ 			// The VFS only checks arg itself.
+-			if (!IS_USER_ADDRESS(description.channels))
++			// BeOS programs ask for the counts with an empty list at NULL.
++			if (description.request_channel_count > 0
++				&& !IS_USER_ADDRESS(description.channels))
+ 				return B_BAD_ADDRESS;
+ 
+ 			// All request_channel_count entries are copied back, also those
+@@ -62,8 +64,8 @@ multi_audio_control_generic(cookie_type* cookie, uint32 op, void* arg, size_t le
+ 				description.channels = originalChannels;
+ 				if (user_memcpy(arg, &description, sizeof(multi_description))
+ 						!= B_OK
+-					|| user_memcpy(originalChannels, channels,
+-						sizeof(multi_channel_info) * channelCount) != B_OK)
++					|| (channelCount > 0 && user_memcpy(originalChannels, channels,
++						sizeof(multi_channel_info) * channelCount) != B_OK))
+ 					status = B_BAD_ADDRESS;
+ 			}
+ 			free(channels);
+diff --git a/src/add-ons/translators/ico/ICO.cpp b/src/add-ons/translators/ico/ICO.cpp
+index 67937a7..ff99b0b 100644
+--- a/src/add-ons/translators/ico/ICO.cpp
++++ b/src/add-ons/translators/ico/ICO.cpp
+@@ -459,11 +459,6 @@ convert_bits_to_data(TranslatorBitmap &bitsHeader, uint8 *bitsData, ico_dir_entr
+ 			return B_IO_ERROR;
+ 	}
+ 
+-	if (bitsPerPixel == 32) {
+-		// the alpha channel has already been written with the image data
+-		return B_OK;
+-	}
+-
+ 	// write AND data (the transparency bit)
+ 
+ 	for (uint32 row = entry.height; row-- > 0;) {
+@@ -743,11 +738,10 @@ ICO::convert_bits_to_ico(BMessage *settings, BPositionIO &source,
+ 	// When bits_per_pixel == 32, the data already contains the alpha channel
+ 
+ 	int32 xorRowBytes = get_bytes_per_row(width, bitsPerPixel);
+-	int32 andRowBytes = 0;
+-	if (bitsPerPixel != 32)
+-		andRowBytes = get_bytes_per_row(width, 1);
++	int32 andRowBytes = get_bytes_per_row(width, 1);
++		// other systems expect the mask with 32 bits, too
+ 
+-	entry.size = sizeof(ico_bitmap_header) + width * (xorRowBytes + andRowBytes);
++	entry.size = sizeof(ico_bitmap_header) + height * (xorRowBytes + andRowBytes);
+ 	if (bitsPerPixel <= 8)
+ 		entry.size += numColors * sizeof(rgba32_color);
+ 	entry.offset = sizeof(ico_header) + sizeof(ico_dir_entry);
+@@ -757,7 +751,7 @@ ICO::convert_bits_to_ico(BMessage *settings, BPositionIO &source,
+ 	memset(&bitmapHeader, 0, sizeof(ico_bitmap_header));
+ 	bitmapHeader.size = sizeof(ico_bitmap_header);
+ 	bitmapHeader.width = width;
+-	bitmapHeader.height = height + (bitsPerPixel == 32 ? 0 : height);
++	bitmapHeader.height = height * 2;
+ 	bitmapHeader.bits_per_pixel = bitsPerPixel;
+ 	bitmapHeader.planes = 1;
+ 	bitmapHeader.image_size = 0;
+diff --git a/src/add-ons/translators/pcx/PCX.cpp b/src/add-ons/translators/pcx/PCX.cpp
+index 00325eb..9b5e4d8 100644
+--- a/src/add-ons/translators/pcx/PCX.cpp
++++ b/src/add-ons/translators/pcx/PCX.cpp
+@@ -157,7 +157,7 @@ convert_data_to_bits(pcx_header &header, StreamBuffer &source,
+ 			return B_IO_ERROR;
+ 	} else {
+ 		TRACE("palette reading %p palette\n", palette);
+-		memcpy(palette, &header.paletteInfo, 48);
++		memcpy(palette, header.colormap, 48);
+ 	}
+ 
+ 	uint8 alpha = 255;
+diff --git a/src/add-ons/translators/webp/WebPTranslator.cpp b/src/add-ons/translators/webp/WebPTranslator.cpp
+index 5444704..2db1dc2 100644
+--- a/src/add-ons/translators/webp/WebPTranslator.cpp
++++ b/src/add-ons/translators/webp/WebPTranslator.cpp
+@@ -284,7 +284,25 @@ WebPTranslator::_TranslateFromBits(BPositionIO* stream, BMessage* ioExtension,
+ 		return B_IO_ERROR;
+ 	}
+ 
+-	if (!WebPPictureImportBGRA(&picture, bits, stride)) {
++	int imported = 0;
++	switch (bitsHeader.colors) {
++		case B_RGBA32:
++			imported = WebPPictureImportBGRA(&picture, bits, stride);
++			break;
++		case B_RGB32:
++			imported = WebPPictureImportBGRX(&picture, bits, stride);
++			break;
++		case B_RGB24:
++			imported = WebPPictureImportBGR(&picture, bits, stride);
++			break;
++		case B_RGB24_BIG:
++			imported = WebPPictureImportRGB(&picture, bits, stride);
++			break;
++		default:
++			free(bits);
++			return B_NO_TRANSLATOR;
++	}
++	if (!imported) {
+ 		printf("Error! WebPEncode() failed!\n");
+ 		free(bits);
+ 		return B_ERROR;
+diff --git a/src/apps/soundrecorder/ScopeView.cpp b/src/apps/soundrecorder/ScopeView.cpp
+index 0720624..d269b53 100644
+--- a/src/apps/soundrecorder/ScopeView.cpp
++++ b/src/apps/soundrecorder/ScopeView.cpp
+@@ -119,7 +119,8 @@ void
+ ScopeView::ComputeRendering()
+ {
+ 	int64 framesCount = fMediaTrack->CountFrames() / SAMPLES_COUNT;
+-	if (framesCount <= 0)
++	const int32 channels = fPlayFormat.u.raw_audio.channel_count;
++	if (framesCount <= 0 || channels <= 0)
+ 		return;
+ 	T samples[fPlayFormat.u.raw_audio.buffer_size
+ 		/ (fPlayFormat.u.raw_audio.format
+@@ -142,8 +143,8 @@ ScopeView::ComputeRendering()
+ 		while (framesIndex < frames) {
+ 			for (; framesIndex < frames && sumCount < framesCount;
+ 				framesIndex++, sumCount++) {
+-				sum += samples[2 * framesIndex];
+-				sum += samples[2 * framesIndex + 1];
++				for (int32 c = 0; c < channels; c++)
++					sum += samples[channels * framesIndex + c];
+ 			}
+ 
+ 			if (previewIndex >= SAMPLES_COUNT)
+diff --git a/src/apps/soundrecorder/VUView.cpp b/src/apps/soundrecorder/VUView.cpp
+index 393159d..480f49c 100644
+--- a/src/apps/soundrecorder/VUView.cpp
++++ b/src/apps/soundrecorder/VUView.cpp
+@@ -121,7 +121,7 @@ VUView::_RenderLoop()
+ 		
+ 		/* computing */
+ 		for (int32 channel = 0; channel < 2; channel++) {
+-			int32 level = fCurrentLevels[channel];
++			int32 level = min_c(fCurrentLevels[channel], fLevelCount - 1);
+ 			for (int32 i = 0; i < level; i++) {
+ 				if (levels[i][channel].red >= 90) {
+ 					SHIFT_UNTIL(levels[i][channel].red, 15, low_color.red);
+diff --git a/src/apps/terminal/TermParse.cpp b/src/apps/terminal/TermParse.cpp
+index 9f95dfa..7be5651 100644
+--- a/src/apps/terminal/TermParse.cpp
++++ b/src/apps/terminal/TermParse.cpp
+@@ -1877,7 +1877,7 @@ TermParse::_ProcessOperatingSystemControls(uchar* params)
+ 				if (end == NULL)
+ 					break;
+ 				if (end - start > 3 && strncmp(start, "id=", 3) == 0)
+-					id = strndup(start + 3, end - start + 3);
++					id = strndup(start + 3, end - start - 3);
+ 				if (*end == ';')
+ 					break;
+ 			}
+diff --git a/src/system/kernel/interrupts.cpp b/src/system/kernel/interrupts.cpp
+index 86b7efa..d8f3f2d 100644
+--- a/src/system/kernel/interrupts.cpp
++++ b/src/system/kernel/interrupts.cpp
+@@ -623,6 +623,7 @@ reserve_io_interrupt_vectors(int32 count, int32 startVector, interrupt_type type
+ 			panic("reserved interrupt vector range %" B_PRId32 "-%" B_PRId32 " overlaps already "
+ 				"allocated vector %" B_PRId32, startVector, startVector + count - 1,
+ 				startVector + i);
++			locker.Unlock();
+ 			free_io_interrupt_vectors(i, startVector);
+ 			return B_BUSY;
+ 		}

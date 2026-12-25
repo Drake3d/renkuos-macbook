@@ -802,6 +802,79 @@ The user wants the open PRs finished first.
   BCM4350 (linux-firmware, LICENCE.broadcom_bcm43xx); ask the project lead
   about the license. Apple's camera firmware can't be passed on.
 
+### Bugs from the "modern BeOS" project (checked 2026-12-25, not started)
+
+That session collected 15 entries while running its programs and kernel work
+on RenkuOS. Each was checked again by reading the source of RenkuOS main
+`bec45c8f90`; nothing was run, and no PR or issue is open for them except
+where noted. The user wants the open PRs finished first.
+`renkuos-bugs/simple-fixes.patch` holds that session's fixes for the entries
+marked (patch). It applies to main and `macbook`, but has not been built or
+tested on RenkuOS. Give each area a PR of its own.
+
+Confirmed, in the suggested order:
+
+1. 32 bit: panic at start with an I/O APIC of 120 pins (seen on a Dell
+   Inspiron 5559, RenkuOS 3779). `x86_descriptors_init()`
+   (32/descriptors.cpp:573) reserves 98 and 99, and `ioapic_init()` then
+   reserves pins 0 to 119. Since `9162db6d9c` (#244).
+   - **That session's suggested fix aims at the wrong pins.** These numbers
+     are counted from ARCH_INTERRUPT_BASE (32), and the system call gates are
+     IDT entries 98 and 99, so 66 and 67 here. The old line (since 2011)
+     reserves IDT 130 and 131, which nothing needs, and leaves the real ones
+     free. Pin 66 or 67 (or an MSI given that number) would run into
+     trap98/trap99.
+   - So: reserve `98 - ARCH_INTERRUPT_BASE`, have the I/O APIC leave out pins
+     66 and 67 on 32 bit, and let `ioapic_is_interrupt_available()` refuse
+     them. 64 bit has no such gates.
+   - Test: QEMU with an I/O APIC that reports 120 pins, and the Dell.
+2. `reserve_io_interrupt_vectors()` (interrupts.cpp:626) calls
+   `free_io_interrupt_vectors()` with the mutex held, which takes it again.
+   Only after the panic in 1. (patch) Same PR as 1.
+3. SoundRecorder, `ScopeView::ComputeRendering()`: reads two samples per
+   frame whatever the channel count, so past the buffer with mono. (patch)
+4. SoundRecorder, `VUView::_RenderLoop()`: a float level up to 127 (more above
+   full scale) indexes an array of 52, on the stack. (patch) Also confirmed,
+   not in the patch: 16 and 32 bit reach only 31, unsigned 8 bit is always 0,
+   mono is read as stereo, and PlayFile() passes frames as the size in bytes.
+5. multi_audio, `B_MULTI_GET_DESCRIPTION`: an empty list with a NULL pointer
+   is refused since `2aea3b2266` (a security fix, so keep its checks for any
+   count above 0). Our own media add-on always asks with a list, so only old
+   BeOS programs notice. (patch)
+6. ICOTranslator, saving with 32 bits: height not doubled, no mask, and the
+   entry size uses the width where the height belongs. (patch)
+7. WebPTranslator, saving: B_RGB24 is read as 4 bytes per pixel, past the end
+   of the buffer; the unused byte of B_RGB32 becomes transparency. (patch)
+   Wait for #2060 (approved, not merged), which changes the same file and
+   brings a test to extend.
+8. Terminal, TermParse.cpp:1880: the id of a hyperlink is up to 6 characters
+   too long (`+ 3` should be `- 3`). (patch)
+9. PCXTranslator, 16 colors: the palette is copied from `paletteInfo` instead
+   of `colormap`. (patch) Version 5 files only, too.
+10. ICOTranslator: one PNG entry makes identify() refuse the whole file. A
+    feature more than a bug; no patch.
+
+Plausible, needs a test first:
+
+- MediaPlayer can skip a playlist entry: the frame generator thread ends with
+  `SetCurrentVideoTime(INT64_MAX)`, without the lock. NextFrame() takes the
+  later of the audio and video times, so _CheckStopPlaying() can report the
+  end of the file when a file is merely replaced. Not provoked on RenkuOS.
+
+Already known: the missing panel port of the MacBook Air 2011, see "MacBook
+Air 2011". The place is `DisplayPort::IsConnected()` (Ports.cpp:1875): it
+gives up when the VBT lacks the port, before it reads the port register,
+which says enabled (`dp_a: b0044004`). #1453, #1456, #1460 and #1945 change
+Ports.cpp too.
+
+Dropped: the TCP panic "bound endpoint not in hash" was issue #167, fixed by
+#243 on 2026-10-31. It was seen on Haiku only.
+
+Can't be checked from the source: a wrong disk write seen once on Haiku beta6,
+never on RenkuOS (a test that overwrites a file in several pieces, remounts
+and compares would be worth having); and GLUT's test23 and TuxType stopping
+the whole machine under Dano's desktop, cause unknown.
+
 ## APFS in the kernel (decided 2026-12-19)
 
 The read-only driver goes into the RenkuOS tree as a native kernel driver.
@@ -1156,6 +1229,8 @@ again (the test copies are gone with the 2026-11-26 image).
   drive. run.sh (with count.sh and capslight.c, which has to be compiled
   first) switches the caps lock light and counts garbled answers;
   stress-run.sh is the 15 minute stress run.
+- renkuos-bugs/: simple-fixes.patch, untested fixes for the bugs from the
+  "modern BeOS" project (see that section).
 - apfs-pr/: in-kernel-plan.md (the current APFS direction); userland-plan.md
   (the version before it) and hold-and-talking-points.md (the review of the
   kernel driver), both kept for reference.
