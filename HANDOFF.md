@@ -1,6 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, late: a damaged FAT volume no longer stops the
+Last updated 2026-12-24, late: #2079 approved by 12akakor; the follow-up
+they asked for is open as #2091 (FAT past 4 GiB on 32 bit).
+Before that: a damaged FAT volume no longer stops the
 system: opened as #2080, tested on the MacBook with build 4029, `macbook`
 pushed as `dd933e6f18`. Next: see "Pulled and failing USB sticks".
 Earlier that night: two BFS fixes (#2042, merged; #2057, one
@@ -659,18 +661,31 @@ downloading Xcode again, opening it and accepting the license fixed it.
        flushed twice. Tested on the MacBook with build 4026
        (usb-tests/bfs-test.sh): 150 damaged volumes refused, no thread
        left behind; a too small log 5 of 5. 12akakor approved it on
-       2026-12-24; GitHub still asks for a review. #1962 and #1718
+       2026-12-24; GitHub still asks for a review. Optional from that
+       review: a refused mount could drop the bitmap repair instead of
+       writing it. When #1718 is resolved with it, keep both changes. #1962 and #1718
        conflict with it in `~Journal()`; #1855 doesn't.
     8. #2079 `pr/fat-failed-getblk` (`6aa7c44e2a`, opened 2026-12-24): no
        panic when the FAT driver can't read a block. Details in "Pulled
-       and failing USB sticks". High-risk path: needs two approvals.
+       and failing USB sticks". Approved by 12akakor on 2026-12-24; by
+       convention it gets a second approval. Optional from that review:
+       dosfs_mkdir() could return B_IO_ERROR when getblk() fails.
     9. #2080 `pr/fat-no-panic-on-damage` (`9216bbc1fc`, opened 2026-12-24):
        a damaged FAT volume refuses changes instead of a panic and a
        remount. Details in "Pulled and failing USB sticks". High-risk path:
        needs two approvals. It changes the same lines in `dosfs_open()` as
        #1791: whichever lands second must be adapted, as `dd933e6f18` on
        `macbook` does it (`CHANGES_REFUSED` in #1791's O_TRUNC check).
-    All four branches are in the worktree /Volumes/Source/pr-small on the
+       All seven checks pass.
+    10. #2091 `pr/fat-block-overflow` (`246746dc08`, opened 2026-12-24):
+       `BLOCK_TO_SECTOR()` calculates in 64 bits. On 32 bit x86, deleting a
+       directory past 4 GiB discarded cached blocks 4 GiB lower, so new
+       files of another directory were lost. Shown in QEMU x86_64 with a
+       test-only uint32 cast (usb-tests/vm/ov-vm.sh), not on a real 32 bit
+       system. fat_shell on macOS had it without any cast: don't use a
+       fat_shell without this fix on images of more than 2 GiB. Not on
+       `macbook`, as the 64 bit kernel is not affected.
+    All five branches are in the worktree /Volumes/Source/pr-small on the
     M1 Mac.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
@@ -755,6 +770,22 @@ Nobody else has an SPI keyboard or trackpad PR.
 | Brightness | #1438 edits `intel_extreme/mode.cpp` | Conflicts with ours; rebase. |
 | FAT | #977, #1615 edit the same file | Both merge cleanly with ours. |
 | APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Still open on 2026-12-19. Our kernel driver merges with it without conflicts. Our PR waits until it is merged and we have tested against it; see `apfs-pr/in-kernel-plan.md`. |
+
+### RenkuOS issues that touch our work (checked 2026-12-24, 62 open)
+
+The user wants the open PRs finished first.
+- #1449: a USB hub stays dead after a device behind it times out: xhci never
+  aborts a timed out Address Device command. No PR found. Ask in the issue
+  first, as DruSatori works on the same driver.
+- #1448 (pulled USB disk): Coldfirex works on it.
+- #1535: writes to NTFS sticks hang on real hardware, cause unknown.
+- #1594 (pkgman with IPv6): #1847 refers to it.
+- #1971: plan for hibernate, also on closing the lid; no PR yet.
+- Wi-Fi firmware for a later PR: #1190 put the Raspberry Pi files into the
+  tree; Atheros10kWifiFirmwares and #2019 download theirs during the build,
+  pinned by SHA-256, as a package of their own. The second way would suit the
+  BCM4350 (linux-firmware, LICENCE.broadcom_bcm43xx); ask the project lead
+  about the license. Apple's camera firmware can't be passed on.
 
 ## APFS in the kernel (decided 2026-12-19)
 
@@ -1140,6 +1171,10 @@ again (the test copies are gone with the 2026-11-26 image).
   QEMU: vm/dg-run.sh `<iso> <tag> [dg-vm.sh|dgr-vm.sh]` (dgr-vm.sh replaces
   damaged files). It needs broken.img, a disk image with the unpacked
   damaged.img as its partition at sector 2048.
+  vm/ov-vm.sh (#2091) runs in the same way, with a 6 GiB FAT32 volume that
+  has /dira at cluster 3000 and /dirb at cluster 1051576 (4 KiB clusters).
+  vm/fat-nextfree.py `<image> <cluster>` sets where fat_shell puts the next
+  directory.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
@@ -1240,8 +1275,11 @@ Open, not started, nobody's PR found for them:
    without checking Device(), which is NULL while the disk is being
    removed: panic at 0x118 when a file is created at that moment. Seen once
    in QEMU; described in our comment on #1892.
-2. `sync_clusters()` and `discard_clusters()` in FAT compute a block number
-   that overflows past 4 GiB on 32 bit x86 (from reading the code).
+2. `_dosfs_fsync()` in FAT divides `pm_fatblk`, which counts 512 byte
+   blocks, by the bytes per sector, so it syncs from near sector 0 and
+   leaves out the end of the last FAT copy. `BLOCK_TO_SECTOR(fatVolume,
+   fatVolume->pm_fatblk)` would be right (independent of
+   #2091). All architectures; from reading the code, not tested.
 3. After a pull, the volume stays mounted until a restart and the log fills
    with "could not write back". DruSatori's #1916 (changes requested)
    works on unmounting removed volumes.

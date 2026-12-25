@@ -141,8 +141,13 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] BFS fix for the `fRootNode` leak: #2042, merged (2026-12-24).
 - [ ] #2057 (BFS journal after a failed mount): approved by 12akakor, waits
       for the merge.
-- [ ] #2079 (FAT panic when a block can't be read): opened 2026-12-24, needs
-      two approvals.
+- [ ] #2079 (FAT panic when a block can't be read): approved by 12akakor
+      (2026-12-24), waits for the merge.
+- [ ] #2091 (FAT past 4 GiB on 32 bit): opened 2026-12-24, needs two
+      approvals.
+- [ ] FAT fsync() leaves out the end of the FAT (HANDOFF.md, "Pulled and
+      failing USB sticks"): fix it once some of the FAT PRs are merged.
+- [ ] Later: issue #1449 (dead USB hub).
 - [x] Builds 4025 to 4028 (2026-12-24): 4026 and 4028 tested on the MacBook
       and pushed as `913c3e6a4b`, with #1828 and #1892 by DruSatori.
 - [x] MacBook results posted on #1828 and #1892 (2026-12-24).
