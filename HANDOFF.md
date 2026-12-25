@@ -1215,10 +1215,15 @@ To do:
    camera, Wi-Fi), and the lid, power button or keyboard must wake it.
 4. The screen turns off when idle and comes back with the mouse or keyboard
    (seen by the user, 2026-12-24). By default the screen saver starts after
-   15 minutes, and the display is turned off 5 minutes later. Not known: does
-   the backlight go off too? Look in a dark room: a faint glow means it is
-   still on. #1460 says that it stays on with the Haswell chips and fixes it
-   for those only, so ours (Sunrise Point) may need the same kind of fix.
+   15 minutes, and the display is turned off 5 minutes later.
+   The backlight stays on: the user saw it with the screen black, though
+   maybe before those 20 minutes. The code agrees: set_display_power_mode()
+   (accelerants/intel_extreme/dpms.cpp) switches the panel only with
+   HEAD_MODE_LVDS_PANEL, which is never set on chips with DDI, like ours
+   (Sunrise Point). To confirm: ScreenSaver preferences, start after 30
+   seconds, turn off after 1 minute, look in a dark room.
+   The user decided: we fix it after the current PRs. Look at #1460 first:
+   it changes the same place, for Haswell only; build on it if it is merged.
 5. Idea (the user, 2026-12-24): a Power preferences panel. There is none in
    the tree, and no open PR for one was found. Not started, not decided.
    The settings are spread out today:

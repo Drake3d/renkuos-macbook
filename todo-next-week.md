@@ -177,8 +177,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       and `_PDC` fail there), and suggest a fix.
 - [ ] Test closing the lid on the MacBook. Since build 4024 Wi-Fi should stay
       connected with the lid closed (#1697).
-- [ ] Dark room: does the backlight go off when the screen turns off after
-      about 20 minutes idle?
+- [ ] After the current PRs: switch the backlight off when the screen turns
+      off (HANDOFF.md, "Power saving and sleep", item 4). Optional before:
+      confirm it with the 1 minute test there.
 - [ ] Idea for later: a Power preferences panel, lid settings first
       (HANDOFF.md, "Power saving and sleep", item 5).
 - [ ] Watch the power PRs: #1746, #1460, #1787 (#1697 is merged) and the follow-ups of
