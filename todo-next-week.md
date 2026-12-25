@@ -204,6 +204,7 @@ the first fix are in HANDOFF.md, under the same name.
 - [ ] WebPTranslator: saving 24-bit and B_RGB32 pictures; after #2060.
 - [ ] Terminal: wrong length of hyperlink ids.
 - [ ] PCXTranslator: palette of 16-color pictures.
+- [ ] DeskCalc: wrong rounding of a row of nines; the carry needs a fix too.
 - [ ] MediaPlayer: try to make a playlist skip a file on RenkuOS first.
 
 ## Power saving and sleep (see HANDOFF.md, same title)

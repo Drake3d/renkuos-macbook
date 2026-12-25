@@ -2,7 +2,7 @@
 
 Last updated 2026-12-25, 07:30: nothing changed on the seven open PRs, and
 RenkuOS main is still at `bec45c8f90`. Ten bugs reported by the "modern BeOS"
-project are confirmed in the source and listed as possible work (see that
+project (eleven with a later one in DeskCalc) are confirmed in the source and listed as possible work (see that
 section). New rule: open PRs as drafts first (see "Rules we work by").
 Before that (05:00): 12akakor approved #2091 as well. Still none
 of the seven open PRs merged; no new requests. RenkuOS main is at
@@ -816,7 +816,7 @@ The user wants the open PRs finished first.
 
 ### Bugs from the "modern BeOS" project (checked 2026-12-25, not started)
 
-That session collected 15 entries while running its programs and kernel work
+That session collected 16 entries (the last one added later that day) while running its programs and kernel work
 on RenkuOS. Each was checked again by reading the source of RenkuOS main
 `bec45c8f90`; nothing was run, and no PR or issue is open for them except
 where noted. The user wants the open PRs finished first.
@@ -865,6 +865,19 @@ Confirmed, in the suggested order:
    of `colormap`. (patch) Version 5 files only, too.
 10. ICOTranslator: one PNG entry makes identify() refuse the whole file. A
     feature more than a bug; no patch.
+11. DeskCalc, `ExpressionTextView::SetValue()`: a result too long for the
+    window whose shown decimals are all 9 is rounded wrongly. 1.9999... shows
+    1/0000000, with a comma as separator 1-0000000, and that text is what the
+    next calculation uses. Five comparisons (lines 277 to 342) take
+    `CharAt()` for one character, but it returns the rest of the string.
+    - **Comparing only the separator, as suggested, is not enough.** The
+      carry code (from line 302) always drops a digit and raises the exponent,
+      which is right for 9.999... but turns 99.999... into 100E1, that is
+      1000. So a carry without scientific notation must keep the exponent.
+    - Checked with `renkuos-bugs/deskcalc-rounding.py`, a model of the
+      function, not in DeskCalc itself. To see it there: type 1.99999...
+      (about 30 nines) and Enter in a narrow window. No patch. Open PRs touch
+      CalcView.cpp and CalcWindow.cpp, not this file.
 
 Plausible, needs a test first:
 
@@ -1242,7 +1255,8 @@ again (the test copies are gone with the 2026-11-26 image).
   first) switches the caps lock light and counts garbled answers;
   stress-run.sh is the 15 minute stress run.
 - renkuos-bugs/: simple-fixes.patch, untested fixes for the bugs from the
-  "modern BeOS" project (see that section).
+  "modern BeOS" project (see that section), and deskcalc-rounding.py, which
+  shows the DeskCalc one.
 - apfs-pr/: in-kernel-plan.md (the current APFS direction); userland-plan.md
   (the version before it) and hold-and-talking-points.md (the review of the
   kernel driver), both kept for reference.
