@@ -155,6 +155,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] #2093 (garbled screen on the 2011 MacBook Air): approved by
       DruSatori (2026-12-24), waits for the merge. Once it is in the RenkuOS version on the Air, remove
       the test driver there (HANDOFF.md, "MacBook Air 2011").
+- [ ] New PRs: open as draft, run /renkuos-pr-review, fix, then mark ready
+      (12akakor, 2026-12-25; HANDOFF.md, "Rules we work by").
 - [ ] Later: let intel_extreme find the internal panel of that Air
       (brightness, screen off).
 - [ ] FAT fsync() leaves out the end of the FAT (HANDOFF.md, "Pulled and
@@ -228,6 +230,8 @@ See apfs-pr/in-kernel-plan.md.
 - [x] Test the kernel driver on the MacBook: passed 2026-12-19.
 - [ ] Decide: optional package, or in every image.
 - [x] Push the newest APFS commits to the personal repository as a backup.
+- [ ] #1556: approved, and Coldfirex found no blockers in the current version
+      (2026-12-25); waits for the merge.
 - [ ] After #1556 is merged: rebase, test against it, 32-bit build, review, PR.
 - [x] Replace the old in-kernel driver on `macbook` (`5ee16a0b50`).
 - [x] Build a new ISO from `macbook`: works on the MacBook (2026-12-19).

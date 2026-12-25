@@ -1,6 +1,10 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-25, 05:00: 12akakor approved #2091 as well. Still none
+Last updated 2026-12-25, 07:30: nothing changed on the seven open PRs, and
+RenkuOS main is still at `bec45c8f90`. Ten bugs reported by the "modern BeOS"
+project are confirmed in the source and listed as possible work (see that
+section). New rule: open PRs as drafts first (see "Rules we work by").
+Before that (05:00): 12akakor approved #2091 as well. Still none
 of the seven open PRs merged; no new requests. RenkuOS main is at
 `bec45c8f90`, not merged into `macbook` yet.
 Before that (2026-12-24, 22:20): DruSatori approved all seven open PRs
@@ -732,9 +736,17 @@ downloading Xcode again, opening it and accepting the license fixed it.
   - before opening: the `renkuos-code-reviewer` agent on the clean branch
     (copy `RenkuOS/CodeReview/renkuos-code-reviewer.md` to
     `~/.claude/agents/`);
-  - once the PR has a number: `/renkuos-pr-review <number>` (copy the
+  - open the PR as a draft (`gh pr create --draft`), which 12akakor asked of
+    all contributors on 2026-12-25;
+  - once the PR has a number: `/renkuos-pr-review <number>`, and fix what it
+    finds (copy the
     folder `RenkuOS/PullRequestReview` to
-    `~/.claude/skills/renkuos-pr-review`). It posts nothing.
+    `~/.claude/skills/renkuos-pr-review`). It posts nothing;
+  - when the checks are green: `gh pr ready <number>`.
+  The seven PRs that were open on 2026-12-25 stay as they are.
+  Both tools were current on 2026-12-25 (skill at `d3c208575f`). The skill
+  checks for updates itself; compare the agent file with GitHub by hand
+  before a new PR.
   They are installed on the M1 Mac only; each computer needs its own copy,
   then a new Claude Code session.
 - Before preparing a PR, check RenkuOS's open PRs for the same files and
@@ -1418,7 +1430,8 @@ To do:
    starting: ltouati works on the lid and plans hibernate (#1971).
 
 Open PRs to watch, with every PR check and every merge of main:
-(Last looked at 2026-12-25, 05:00: nothing new.)
+(Last looked at 2026-12-25, 07:20: nothing new. #1746 and #1787 are approved
+with green checks; #1460 needs a review and fails the policy check.)
 - #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
   an automated review; fixes pushed on 2026-12-24. Approved since, not
   merged yet.
@@ -1518,6 +1531,9 @@ of PRs), #1552 (forced unmount during writes can panic later), #1449 (above).
 Until those are fixed: always unmount before pulling a stick.
 
 ## Updating the MacBook without a new ISO (the "REPO" drive)
+
+Watch #2133 (DruSatori, opened 2026-12-25, "exfat: let the automounter ask
+about mounting read/write"): it may change how the REPO stick mounts.
 
 Since 2026-12-21 a USB drive holds two local pkgman
 repositories: `renku_local` (the system packages: haiku, haiku_devel, the
