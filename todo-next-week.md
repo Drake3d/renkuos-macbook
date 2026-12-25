@@ -132,13 +132,24 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       (hrev60072_4023), sound and recording tested, pushed (2026-12-24).
 - [x] `f221489fcd` (RenkuOS `bac79fed01`) built, installed from the REPO stick
       (hrev60072_4024), sound and recording tested, pushed (2026-12-24).
-- [ ] Next merge of RenkuOS main: take main's version of #1791 once it lands.
+- [ ] Next merge of RenkuOS main: take main's version of #2042, and of #1791,
+      #2057, #2079, #1828 and #1892 once they land.
 - [x] #1802 BFS small data follow-up: approved by DruSatori and KevinAdams05,
       merged (2026-12-24).
 - [ ] New PRs: put a one-sentence revert plan in the description, and only
       `Assisted-by:` for Claude (KevinAdams05).
-- [ ] Maybe: follow-up BFS fix for the `fRootNode` leak in Volume.cpp when a
-      damaged root is refused (named by two reviewers of #1802).
+- [x] BFS fix for the `fRootNode` leak: #2042, merged (2026-12-24).
+- [ ] #2057 (BFS journal after a failed mount): approved by 12akakor, waits
+      for the merge.
+- [ ] #2079 (FAT panic when a block can't be read): opened 2026-12-24, needs
+      two approvals.
+- [x] Builds 4025 to 4028 (2026-12-24): 4026 and 4028 tested on the MacBook
+      and pushed as `913c3e6a4b`, with #1828 and #1892 by DruSatori.
+- [x] MacBook results posted on #1828 and #1892 (2026-12-24).
+- [ ] Decide on two more fixes: the FAT driver's panic on a damaged stick,
+      and the crash when a file is created during a pull (HANDOFF.md,
+      "Pulled and failing USB sticks").
+- [ ] NEW-TEST: format the 2 GB partition as BFS again, named BFSTEST1.
 - [ ] Maybe: follow-up FAT PR so dosfs_create() gives no writable cookie
       for an existing read-only file (offered on #1791, not started).
 - [x] Shell backup kit retired (2026-12-21); a Renku Backup app is being

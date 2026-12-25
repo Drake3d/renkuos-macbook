@@ -1,6 +1,10 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, evening: the sound PR #1813 and the BFS PR #1802 are
+Last updated 2026-12-24, night: two BFS fixes (#2042, merged; #2057, one
+approval) and a FAT fix (#2079) sent to RenkuOS; the MacBook runs build 4028,
+which also has two USB fixes by DruSatori (#1828, #1892); `macbook` is
+pushed as `913c3e6a4b`. Next: see "Pulled and failing USB sticks".
+Earlier that evening: the sound PR #1813 and the BFS PR #1802 are
 merged; #1791 has both approvals and waits for a maintainer; RenkuOS main
 `bac79fed01` merged, tested on the MacBook as build 4024 and pushed as
 `f221489fcd`; #1961 passes all checks and needs two formal approvals.
@@ -164,12 +168,17 @@ computer. This branch (`notes`) holds only notes; all the code is on the
     MacBook with pkgman (hrev60072_4023): speakers, headphones and
     recording work. Pushed after that test.
     Then RenkuOS `main` `bac79fed01` (56 merges, with our #1813 and #1802)
-    was merged: `f221489fcd` (2026-12-24), the tip. One conflict, in
+    was merged: `f221489fcd` (2026-12-24). One conflict, in
     hda_cs8409.cpp: main's version was taken, with `TRACE_CS8409` switched
     on. That line is now the only difference from main in the hda driver,
     and the bfs folder has none. Built from scratch, q35/UEFI check passed,
     installed with pkgman (hrev60072_4024): speakers, headphones and
     recording work. Pushed after that test.
+    On top of it, six commits, pushed 2026-12-24; the tip is `913c3e6a4b`,
+    the same tree as build 4028: `1137769d62` and `4b25c66a96` (BFS, #2042
+    and #2057), `be4993ea2a` (xhci, #1828), `ab2b6e5f1f` (FAT, #2079),
+    `0235c9397a` and `913c3e6a4b` (vfs and usb_disk, #1892). At the next
+    merge of RenkuOS main, take main's version of whatever has landed.
   - APFS branches for a later PR, pushed 2026-12-19 (no
     PR yet; on the M1 Mac in /Volumes/Source/apfs-work): `apfs-userland` (`5dc20ab7f3`,
     reference only now) and `apfs-readonly` (`a39b0777ec`, the in-kernel
@@ -636,6 +645,24 @@ downloading Xcode again, opening it and accepting the license fixed it.
          account); the reply asks them to look again. The old commits are
          in the local branch `hda-cs8409-before-rebase` on the M1 Mac.
        - 12akakor approved `23dd0f247f` and MERGED it on 2026-12-24.
+    6. #2042 `pr/bfs-root-node-leak` (`882f4b361a`): frees the root node
+       when it fails its check at mount (the leak named on #1802).
+       Approved by KevinAdams05 and 12akakor, MERGED 2026-12-24 (evening;
+       merge commit `2d1fad71eb`).
+    7. #2057 `pr/bfs-failed-mount-journal` (`989fc64664`, on top of #2042):
+       shuts down the journal when a mount fails later on. Before, its
+       flusher thread was left behind and could panic. The reviewer agent
+       found a race with that thread, so it is stopped first and the log is
+       flushed twice. Tested on the MacBook with build 4026
+       (usb-tests/bfs-test.sh): 150 damaged volumes refused, no thread
+       left behind; a too small log 5 of 5. 12akakor approved it on
+       2026-12-24; GitHub still asks for a review. #1962 and #1718
+       conflict with it in `~Journal()`; #1855 doesn't.
+    8. #2079 `pr/fat-failed-getblk` (`6aa7c44e2a`, opened 2026-12-24): no
+       panic when the FAT driver can't read a block. Details in "Pulled
+       and failing USB sticks". High-risk path: needs two approvals.
+    All three branches are in the worktree /Volumes/Source/pr-small on the
+    M1 Mac.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
     are U-series only (Intel's list). #1790: nothing.
@@ -1088,6 +1115,14 @@ again (the test copies are gone with the 2026-11-26 image).
 - fat-test/: fat-test.sh, the FAT32 checks for #1791. Run it on RenkuOS from
   a copy outside the FAT32 stick, as it unmounts the stick:
   `bash ~/fat-test.sh /NEWFATVO`.
+- usb-tests/: tests that ERASE partitions on the stick NEW-TEST.
+  bfs-test.sh (#2042, #2057, #1828) and fat-pull.sh (#2079, #1892; it asks
+  for four pulls; its argument is the build number it expects, default
+  4028). Both save their results next to the script, so start them from
+  another stick. bfs-test.sh also needs its damaged volume images next to
+  it; they are not in git, but on NEWFATVO in bfs-test/. vm/fp-run.sh runs fat-pull.sh in QEMU and pulls the
+  virtual stick itself; it expects the layout of the M1 Mac's scratch
+  folder and a bfs_shell for the host.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
 
@@ -1141,6 +1176,49 @@ Open PRs to watch, with every PR check and every merge of main:
 - #1787 (felipedbene): intel_pstates without HWP on some firmware. Failed
   an automated review on 2026-12-24, no change since.
 - The follow-ups of #1660 by atomozero: not opened yet.
+
+## Pulled and failing USB sticks (2026-12-24)
+
+What started it: with build 4025, plugging in the test stick NEW-TEST hung
+USB on the MacBook, and Tracker then hit a panic in the FAT driver
+(`updatefats` + 0x85, page fault at 0x8).
+
+- The USB hang: stall recovery in xhci. DruSatori's #1828 fixes it; in build
+  4026 the same stick works (10 stalls recovered, 0 failed). Result posted
+  on #1828 (open).
+- The panic: getblk() reads the block in our port, so it can fail, and
+  updatefats() and extendfile() did not check. Fixed in #2079, with two more
+  changes, as files were lost or overwritten once the panic was gone: put
+  the blocks already got when a cluster can be read only in part, and
+  discard a new directory's blocks before its cluster is freed.
+- Programs hung after a pull: usb_disk_io() refused requests without
+  finishing them. DruSatori's #1892 fixes it. Our results (17 unplugs in 7
+  VM runs, two on the MacBook) are posted there; the PR is open.
+- MacBook test of build 4028 with usb-tests/fat-pull.sh: ordinary use, a pull
+  before creating directories and a pull while creating them passed, 200 of
+  200 older files right. Round 3 left no saved result. Round 4 stopped in
+  the FAT driver's own panic (1. below) when it deleted the directory left
+  from round 2. The script doesn't delete that directory any more; this
+  version has not run on the MacBook.
+
+Open, not started, nobody's PR found for them:
+1. `msdosfs_integrity_error()` calls panic() when the FAT is damaged, so a
+   damaged stick stops the whole system. Switching the volume to read-only,
+   which it does afterwards, would be enough. The same on main. The damage
+   most likely came from the stick losing power during writes (not proven);
+   661 copies of a volume taken during writes in QEMU show none.
+2. `vfs_get_vnode_cache()` uses `partition->Device()->ModifiedQueue()`
+   without checking Device(), which is NULL while the disk is being
+   removed: panic at 0x118 when a file is created at that moment. Seen once
+   in QEMU; described in our comment on #1892.
+3. `sync_clusters()` and `discard_clusters()` in FAT compute a block number
+   that overflows past 4 GiB on 32 bit x86 (from reading the code).
+4. After a pull, the volume stays mounted until a restart and the log fills
+   with "could not write back". DruSatori's #1916 (changes requested)
+   works on unmounting removed volumes.
+
+In the panic screen the MacBook's own keyboard does not work: take a photo
+and hold the power button.
 
 ## Checking file systems that are not BFS (idea, not started)
 
@@ -1281,6 +1359,15 @@ version is higher, which holds as long as RenkuOS `main` is merged in
 regularly. Do not `pkgman hold` the haiku packages while using this: a hold
 blocks these updates too (`pkgman unhold` undoes it). New ISOs are still
 needed for a fresh installation or another machine.
+
+## The test stick NEW-TEST
+
+250 GB SanDisk, holds nothing worth keeping. Partitions: BFSTEST1 (2 GB) and
+BFSTEST2 to BFSTEST4 (256 MB each), all BFS. The tests find them by name.
+fat-pull.sh turns the first one into FAT, named FATPULL. After the test of
+2026-12-24 it is damaged: format it as BFS again, named BFSTEST1, and don't
+delete files on it before that (panic 1. above). Don't confuse it with the
+REPO stick, which has the same model name.
 
 ## The USB drive ("NEW FAT VOL")
 

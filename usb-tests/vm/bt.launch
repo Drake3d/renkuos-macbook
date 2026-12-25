@@ -1,0 +1,3 @@
+job x-vnd.bt {
+	launch /bin/bash /boot/home/bt-vm.sh
+}
