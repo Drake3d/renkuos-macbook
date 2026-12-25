@@ -1,9 +1,11 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, 22:20: DruSatori approved all seven open PRs
+Last updated 2026-12-25, 05:00: 12akakor approved #2091 as well. Still none
+of the seven open PRs merged; no new requests. RenkuOS main is at
+`bec45c8f90`, not merged into `macbook` yet.
+Before that (2026-12-24, 22:20): DruSatori approved all seven open PRs
 (#1791, #1961, #2057, #2079, #2080, #2091, #2093), no blockers, none merged
-yet. #1556 (what APFS waits for) is approved too, not merged. RenkuOS main
-is at `e2d39e62de`, not merged into `macbook` yet.
+yet. #1556 (what APFS waits for) is approved too, not merged.
 Before that: RenkuOS arm64 builds on the M1 Mac
 and starts in a VM there; the plan for Apple's own hardware is written down.
 See "arm64 on Apple Silicon".
@@ -1341,7 +1343,7 @@ To do:
    starting: ltouati works on the lid and plans hibernate (#1971).
 
 Open PRs to watch, with every PR check and every merge of main:
-(Last looked at 2026-12-24, 22:20.)
+(Last looked at 2026-12-25, 05:00: nothing new.)
 - #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
   an automated review; fixes pushed on 2026-12-24. Approved since, not
   merged yet.

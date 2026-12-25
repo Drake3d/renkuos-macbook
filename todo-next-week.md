@@ -142,13 +142,16 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] BFS fix for the `fRootNode` leak: #2042, merged (2026-12-24).
 - [ ] #2057 (BFS journal after a failed mount): approved by 12akakor and
       DruSatori (2026-12-24). GitHub still says "review required", cause
-      not known. Follow-up asked by both: drop the bitmap repair of a
+      not known: if it stays blocked once the others are merged, ask a
+      maintainer. Follow-up asked by both: drop the bitmap repair of a
       refused mount instead of writing it.
 - [ ] #2079 (FAT panic when a block can't be read): approved by 12akakor
       and DruSatori (2026-12-24), waits for the merge. Both ask for
       B_IO_ERROR in dosfs_mkdir() as a follow-up.
 - [ ] #2091 (FAT past 4 GiB on 32 bit): approved by DruSatori
-      (2026-12-24), may need a second approval.
+      (2026-12-24) and 12akakor (2026-12-25), waits for the merge. Once
+      #2079 is in too, the comment in dosfs_mkdir() about the overflow is
+      outdated: remove it with a follow-up.
 - [ ] #2093 (garbled screen on the 2011 MacBook Air): approved by
       DruSatori (2026-12-24), waits for the merge. Once it is in the RenkuOS version on the Air, remove
       the test driver there (HANDOFF.md, "MacBook Air 2011").
