@@ -1,6 +1,16 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-25, 11:00: still none of the seven open PRs merged. All
+Last updated 2026-12-25, evening: #1791 is merged. KevinAdams05 tested
+and approved #2057, #2079, #2080 and #2091. #2080 is rebased onto main with
+#1791 (`0771f9c27d`, tested in a VM only) and needs new approvals. #2057
+still shows "review required" in spite of three approvals. #1556 is merged,
+so the APFS test can start once the user says go ("not now" on 2026-12-25).
+RenkuOS main is at `f26aa04d2a`, not merged into `macbook`. Merging it now
+gives conflicts in bfs/Volume.cpp and fat/kernel_interface.cpp. Test in the
+next build (4030): trackpad clicks, taps and dragging (#1689), Wi-Fi (#1462),
+sound (#1785 changes hda), the lid (#1746).
+Twelve more bugs from the "modern BeOS" project are listed.
+Before that (11:00): still none of the seven open PRs merged. All
 checks are green and there are no new comments; six are ready to merge, and
 #2057 still shows "review required" in spite of two approvals. RenkuOS main
 is at `146c441cac` (only #1727, a btrfs build fix, is new), not merged into
@@ -540,7 +550,7 @@ downloading Xcode again, opening it and accepting the license fixed it.
        KevinAdams05 on 2026-12-24 (UTC): ecam header
        tracking. Checked both ways: without it a touched
        ECAMPCIController.h rebuilds neither ECAM object, with it both.
-    3. #1791 `pr/fat-read-only-truncate` (`18d286c2ad`; same code as
+    3. #1791, MERGED 2026-12-25, `pr/fat-read-only-truncate` (`18d286c2ad`; same code as
        `aeb87ec91f`): approved by dcbeckman; 12akakor asked for the
        Co-Authored-By line to go and for a FAT32 run on real hardware.
        Both done on 2026-12-23 (fat-test/fat-test.sh here, all passed on
@@ -692,13 +702,13 @@ downloading Xcode again, opening it and accepting the license fixed it.
        and failing USB sticks". Approved by 12akakor on 2026-12-24; by
        convention it gets a second approval. Optional from that review:
        dosfs_mkdir() could return B_IO_ERROR when getblk() fails.
-    9. #2080 `pr/fat-no-panic-on-damage` (`9216bbc1fc`, opened 2026-12-24):
+    9. #2080 `pr/fat-no-panic-on-damage` (`0771f9c27d`, opened 2026-12-24):
        a damaged FAT volume refuses changes instead of a panic and a
        remount. Details in "Pulled and failing USB sticks". High-risk path:
-       needs two approvals. It changes the same lines in `dosfs_open()` as
-       #1791: whichever lands second must be adapted, as `dd933e6f18` on
-       `macbook` does it (`CHANGES_REFUSED` in #1791's O_TRUNC check).
-       All seven checks pass.
+       needs two approvals. Rebased on 2026-12-25 after #1791 was
+       merged: `CHANGES_REFUSED` in #1791's O_TRUNC check, and the comment in
+       dosfs_remove_vnode() that DruSatori asked for. The approvals of
+       DruSatori and KevinAdams05 were for the version before.
     10. #2091 `pr/fat-block-overflow` (`246746dc08`, opened 2026-12-24):
        `BLOCK_TO_SECTOR()` calculates in 64 bits. On 32 bit x86, deleting a
        directory past 4 GiB discarded cached blocks 4 GiB lower, so new
@@ -814,7 +824,7 @@ Nobody else has an SPI keyboard or trackpad PR.
 | Wi-Fi BCM4350 | #1358 is for the BCM4360 (14e4:43a0); #1518 edits `brcmfmac/driver.cpp` | Not a duplicate; a rebase if #1518 merges first. |
 | Brightness | #1438 edits `intel_extreme/mode.cpp` | Conflicts with ours; rebase. |
 | FAT | #977, #1615 edit the same file | Both merge cleanly with ours. |
-| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Still open on 2026-12-19. Our kernel driver merges with it without conflicts. Our PR waits until it is merged and we have tested against it; see `apfs-pr/in-kernel-plan.md`. |
+| APFS | #1556 fixes userlandfs/FUSE for `apfs-fuse` | Merged on 2026-12-25. Our PR waits until we have tested against it; see `apfs-pr/in-kernel-plan.md`. |
 
 ### RenkuOS issues that touch our work (checked 2026-12-24, 62 open)
 
@@ -834,14 +844,15 @@ The user wants the open PRs finished first.
 
 ### Bugs from the "modern BeOS" project (checked 2026-12-25, not started)
 
-That session collected 28 entries while running its programs and kernel work
+That session collected 41 entries while running its programs and kernel work
 on RenkuOS. Each was checked again by reading the source of RenkuOS main
-(1 to 11 at `bec45c8f90`, 12 to 21 at `033e979ab6`); nothing was run, and no
+(1 to 11 at `bec45c8f90`, 12 to 21 at `033e979ab6`, 22 to 33 at
+`f26aa04d2a`); nothing was run, and no
 PR or issue is open for them except where noted. The user wants the open PRs finished first.
 `renkuos-bugs/simple-fixes.patch` holds that session's fixes for the entries
 marked (patch), except those for PoorMan, which are only in that session's
 `RENKUOS-BUGS.patch`. It applies to main and `macbook`, but has not been
-built or tested on RenkuOS. The fixes for 12 and 17 are not complete, see there. Give each area a PR of its own.
+built or tested on RenkuOS. The fixes for 12, 17 and 25 are not complete, see there. Give each area a PR of its own.
 
 Confirmed, in the suggested order:
 
@@ -936,6 +947,57 @@ Added later on 2026-12-25, small programs, after 1 to 11:
 21. LaunchBox: "Autostart" is saved and read back, but nothing in the tree
     uses it. No patch; decide whether to make it work or remove it.
 
+Added in the evening of 2026-12-25 (22 to 33, read at `f26aa04d2a`; that
+session's entries 29 to 41), in the suggested order:
+
+22. RTFTranslator loses text. Reading: `\{`, `\}` and `\\` are dropped as
+    unknown commands, with a space after them. Writing styled text: a line
+    break becomes `\line` without a space, so the next word becomes part of
+    the command and is lost. Writing plain text: the buffer has no
+    terminating zero and leaks; text without styles is not escaped. (patch)
+    #2077 (open) changes convert.cpp in another place.
+23. Touchpad preferences: the two scroll speed sliders are saved as
+    `(20 - value) * 3` but read back as `20 - step / 2`. A slider left at 14
+    shows 11 the next time, and since every scroll setting saves both,
+    changing any of them then makes scrolling slower. Affects the MacBook's
+    trackpad too, so test it there. (patch)
+24. Time, `ntp.cpp`: on 32 bit the fraction of a second always becomes 0, so
+    the clock is set up to a second wrong. (patch)
+25. DataTranslations: a translator can't be installed from another volume,
+    the copying is a TODO. (patch, **needs work**: it writes straight into
+    an existing file, so when replacing a translator a running program may
+    still use the old one, and a failed copy loses it. Copy to a temporary
+    name, then rename.)
+26. Time, `_ShowOrHidePreview()`: Show() and Hide() are counted, and it calls
+    them without looking. The list says two clicks on "Local time" do it, but
+    a click on the selected button sends nothing. What does happen: with GMT
+    set at the start, "Local time" never hides the preview; and after
+    "Revert" on local time, one click on GMT does not show it. (patch, covers
+    both)
+27. Time: "Set time zone" does not enable "Revert": H_SET_TIME_ZONE never
+    sends kMsgChange to the window, though CheckCanRevert() does look at the
+    zone. Not in the patch; same PR as 26.
+28. Both Belgian keymaps: keypad 1, 2, 3 without Num Lock have the codes of
+    7, 8, 9. No other keymap has this. (patch)
+29. `mvattr`: a failed open of the new attribute is not noticed (the wrong
+    variable is checked), so an empty attribute is lost. `-f` with the same
+    name twice deletes the attribute; from reading, one that is too large for
+    the inode is emptied first and the copy loop then never ends. `-x` is
+    documented but only fails, without a message. (patch, the message only)
+30. MidiPlayer: the saved volume is read into `fWindowX`, so it is always 75
+    at the start. (patch)
+31. Workspaces: "Auto-raise" leaves "always on top" stored, which wins at the
+    next start. (patch)
+32. GLTeapot: closing the menu without a choice turns the object red, with no
+    color marked. (patch)
+33. Switcher, `PanelWindow::_UpdateShowState()`: tests the constants instead
+    of `how`. **No visible effect found**: a window is only hidden before its
+    first "show". So it is a cleanup. Real but rare: CaptureView uses
+    `fLastTeam` and `fLastEvent` before they are set. (patch, both)
+
+Left out: the sorting in DataTranslations (31 there). The bug is real, but
+#2125 (open) removes that code. Its part is not in our copy of the patch.
+
 Plausible, needs a test first:
 
 - MediaPlayer can skip a playlist entry: the frame generator thread ends with
@@ -968,7 +1030,8 @@ Details, test results, the next MacBook test and the PR conditions:
 - The same driver is on `macbook` since `5ee16a0b50`.
 - The userland version crashed on the MacBook, through a bug in userlandfs
   that is fixed on `apfs-userland`.
-- No PR before #1556 is merged, tested against, and the user says go.
+- #1556 was merged on 2026-12-25. No PR before we have tested against it and
+  the user says go.
 - Open question to the user: optional package or in every image.
 - **Images built before `5ee16a0b50` contain the old driver from before the
   reviews. Do not plug unknown APFS drives into a machine that runs them.**
@@ -1501,11 +1564,10 @@ To do:
    starting: ltouati works on the lid and plans hibernate (#1971).
 
 Open PRs to watch, with every PR check and every merge of main:
-(Last looked at 2026-12-25, 10:55: nothing new. #1746 and #1787 are approved
-with green checks; #1460 needs a review and fails the policy check.)
-- #1746 (ltouati): suspend and resume hooks for graphics drivers. Failed
-  an automated review; fixes pushed on 2026-12-24. Approved since, not
-  merged yet.
+(Last looked at 2026-12-25, 22:52 UTC: no new ones; #1460 needs a review and
+fails the policy check.)
+- #1746 (ltouati): MERGED 2026-12-25. Suspend and resume hooks for graphics
+  drivers.
 - #1467 (ltouati): MERGED 2026-12-24. Automatic brightness from an ACPI
   light sensor. Not checked whether the MacBook has one it can use.
 - #1460 (ltouati): backlight off with the lid closed, clamshell mode
@@ -1514,8 +1576,9 @@ with green checks; #1460 needs a review and fails the policy check.)
   connected with the lid closed, and the machine stays reachable on the
   network. For the old behavior, set `lid_closed_disable_wifi true` in
   ~/config/settings/power_daemon. Not tested on the MacBook.
-- #1787 (felipedbene): intel_pstates without HWP on some firmware. Failed
-  an automated review on 2026-12-24, no change since.
+- #1787 (felipedbene): MERGED 2026-12-25. intel_pstates without HWP, for
+  firmware that turns the hardware coordination off (2013 Mac Pro). Not
+  checked whether the MacBook's firmware does.
 - The follow-ups of #1660 by atomozero: not opened yet.
 
 ## Pulled and failing USB sticks (2026-12-24)

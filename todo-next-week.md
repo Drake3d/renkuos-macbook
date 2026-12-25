@@ -124,8 +124,7 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       and answered (2026-12-23). The approval survived the push.
 - [x] #1789 merged (2026-12-23).
 - [x] #1790 merged (2026-12-24).
-- [ ] #1791 has three approvals (dcbeckman, 12akakor, DruSatori), green
-      checks and the revert sentence (2026-12-24). Waits for the merge.
+- [x] #1791 merged (2026-12-25).
 - [x] #1790 and #1802: the Co-Authored-By line stays (the user, 2026-12-23).
 - [x] `f3b093b853` (RenkuOS `f3caf70166`) built, installed from the REPO stick
       (hrev60072_4020), tested and pushed (2026-12-23).
@@ -170,10 +169,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] MacBook results posted on #1828 and #1892 (2026-12-24).
 - [x] FAT driver's panic on a damaged stick: fixed, build 4029 tested on the
       MacBook, pushed as `dd933e6f18` (2026-12-24).
-- [ ] #2080 (that fix): approved by DruSatori (2026-12-24), may need a second
-      approval. Adapt it or #1791, whichever lands second. DruSatori asks for
-      a one-line comment at `status = B_OK` in dosfs_remove_vnode(): add it
-      with that change, as a push now would cancel the approval.
+- [x] #2080 (that fix): rebased onto main with #1791 and DruSatori's comment
+      added, pushed as `0771f9c27d` (2026-12-25).
+- [ ] #2080 needs two new approvals after that push.
 - [ ] Decide on the crash when a file is created during a pull (HANDOFF.md,
       "Pulled and failing USB sticks").
 - [ ] Maybe: a follow-up so FAT respects the dirty mark when mounting.
@@ -211,6 +209,14 @@ the first fix are in HANDOFF.md, under the same name.
 - [ ] Small ones, one PR each: Sudoku progress window, Devices "Quit", Pulse
       `--deskbar`, MediaConverter details, ZipOMatic "Stopped", People right
       click, LaunchBox "Autostart".
+- [ ] RTFTranslator: braces, backslashes and words after a line break lost.
+- [ ] Touchpad preferences: scroll speed sliders come back lower. Test on the
+      MacBook.
+- [ ] Time, one PR: network time up to a second off on 32 bit, the preview,
+      and "Revert" after setting the zone.
+- [ ] DataTranslations: installing from another disk; the patch needs work.
+- [ ] More small ones, one PR each: Belgian keymaps, mvattr, MidiPlayer
+      volume, Workspaces "always on top", GLTeapot menu, Switcher (cleanup).
 - [ ] MediaPlayer: try to make a playlist skip a file on RenkuOS first.
 
 ## Power saving and sleep (see HANDOFF.md, same title)
@@ -224,11 +230,11 @@ the first fix are in HANDOFF.md, under the same name.
       confirm it with the 1 minute test there.
 - [ ] Idea for later: a Power preferences panel, lid settings first
       (HANDOFF.md, "Power saving and sleep", item 5).
-- [ ] Watch the power PRs: #1746, #1460, #1787 (#1697 is merged) and the follow-ups of
+- [ ] Watch the power PRs: #1460 (#1697, #1746 and #1787 are merged) and the follow-ups of
       #1660.
 - [ ] Once all our additions are merged: decide whether we lead this work.
 
-## APFS driver (kernel driver since 2026-12-19; PR waits for #1556)
+## APFS driver (kernel driver since 2026-12-19; PR waits for our test)
 
 See apfs-pr/in-kernel-plan.md.
 
@@ -237,9 +243,8 @@ See apfs-pr/in-kernel-plan.md.
 - [x] Test the kernel driver on the MacBook: passed 2026-12-19.
 - [ ] Decide: optional package, or in every image.
 - [x] Push the newest APFS commits to the personal repository as a backup.
-- [ ] #1556: approved, and Coldfirex found no blockers in the current version
-      (2026-12-25); waits for the merge.
-- [ ] After #1556 is merged: rebase, test against it, 32-bit build, review, PR.
+- [x] #1556 merged (2026-12-25).
+- [ ] On the user's go: rebase, test against #1556, 32-bit build, review, PR.
 - [x] Replace the old in-kernel driver on `macbook` (`5ee16a0b50`).
 - [x] Build a new ISO from `macbook`: works on the MacBook (2026-12-19).
 - [x] Merge RenkuOS `main` `5e6e94a9e7`, build a new ISO from scratch: works

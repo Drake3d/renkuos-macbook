@@ -352,3 +352,324 @@ diff --git a/src/add-ons/tracker/zipomatic/ZipOMaticWindow.cpp b/src/add-ons/tra
  }
  
  
+diff --git a/src/add-ons/translators/rtf/RTF.cpp b/src/add-ons/translators/rtf/RTF.cpp
+--- a/src/add-ons/translators/rtf/RTF.cpp	
++++ b/src/add-ons/translators/rtf/RTF.cpp	
+@@ -650,6 +650,13 @@
+ 
+ 	TRACE("command: %s\n", fName.String());
+ 
++	if (length == 0 && fName != "'") {
++		// Control symbols have neither an option nor a delimiter, a space after
++		// them belongs to the text
++		last = c;
++		return;
++	}
++
+ 	// parse numeric option
+ 
+ 	if (c == '-')
+diff --git a/src/add-ons/translators/rtf/convert.cpp b/src/add-ons/translators/rtf/convert.cpp
+--- a/src/add-ons/translators/rtf/convert.cpp	
++++ b/src/add-ons/translators/rtf/convert.cpp	
+@@ -194,6 +194,18 @@
+ 	}
+ 	if (!strcmp(name, "'")) {
+ 		return write_unicode_char(context, command->Option(), target);
++	}
++	if (!strcmp(name, "\\") || !strcmp(name, "{") || !strcmp(name, "}")) {
++		// escaped character
++		return write_text(context, name, target);
++	}
++	if (!strcmp(name, "~")) {
++		// non-breaking space
++		return write_unicode_char(context, 0xa0, target);
++	}
++	if (!strcmp(name, "_")) {
++		// non-breaking hyphen
++		return write_text(context, "-", target);
+ 	}
+ 
+ 	if (!strcmp(name, "pard")) {
+@@ -818,7 +830,7 @@
+ 
+ 			// Escape control structures
+ 			segment.CharacterEscape("\\{}", '\\');
+-			segment.ReplaceAll("\n", "\\line");
++			segment.ReplaceAll("\n", "\\line ");
+ 
+ 			rtfFile << " " << segment;
+ 		}
+@@ -829,6 +841,8 @@
+ 	} else {
+ 		// There is no STYL section
+ 		// Just use a generic preamble
++		plainText.CharacterEscape("\\{}", '\\');
++		plainText.ReplaceAll("\n", "\\par ");
+ 		rtfFile << "{\\fonttbl\\f0 Noto Sans;}\\f0\\pard " << plainText
+ 			<< "}";
+ 	}
+@@ -849,12 +863,19 @@
+ 	off_t size;
+ 	fileSource->GetSize(&size);
+ 	char* sourceBuf = (char*)malloc(size);
+-	fileSource->Read((void*)sourceBuf, size);
++	if (sourceBuf == NULL)
++		return B_NO_MEMORY;
++	ssize_t bytesRead = fileSource->Read((void*)sourceBuf, size);
++	if (bytesRead < 0) {
++		free(sourceBuf);
++		return bytesRead;
++	}
+ 	
+-	BString sourceTxt = sourceBuf;
++	BString sourceTxt(sourceBuf, bytesRead);
++	free(sourceBuf);
+ 	sourceTxt.CharacterEscape("\\{}", '\\');
+-	sourceTxt.ReplaceAll("\n", " \\par ");
+-	rtfFile << sourceTxt << " }";
++	sourceTxt.ReplaceAll("\n", "\\par ");
++	rtfFile << sourceTxt << "}";
+ 	
+ 	BFile* fileTarget = (BFile*)&target;
+ 	fileTarget->Write((const void*)rtfFile, rtfFile.Length());
+diff --git a/src/apps/glteapot/GLObject.cpp b/src/apps/glteapot/GLObject.cpp
+--- a/src/apps/glteapot/GLObject.cpp	
++++ b/src/apps/glteapot/GLObject.cpp	
+@@ -137,6 +137,9 @@
+ 	int32 index = m->IndexOf(i);
+ 	delete m;
+ 
++	if (index < 0)
++		return;
++
+ 	if (index < 5) {
+ 		color = index+1;
+ 	} else if (index > 5) {
+diff --git a/src/data/keymaps/Belgian (comma).keymap b/src/data/keymaps/Belgian (comma).keymap
+--- a/src/data/keymaps/Belgian (comma).keymap	
++++ b/src/data/keymaps/Belgian (comma).keymap	
+@@ -146,9 +146,9 @@
+ Key 0x55 = '='      '+'      ''       '~'      ''       '+'      '='      '~'      ''       
+ Key 0x56 = ''       ''       ''       ''       ''       ''       ''       ''       ''       
+ Key 0x57 = 0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     
+-Key 0x58 = 0x01     '1'      0x01     0x01     '1'      0x01     '1'      0x01     '1'      
+-Key 0x59 = 0x1e     '2'      0x1e     0x1e     '2'      0x1e     '2'      0x1e     '2'      
+-Key 0x5a = 0x0b     '3'      0x0b     0x0b     '3'      0x0b     '3'      0x0b     '3'      
++Key 0x58 = 0x04     '1'      0x04     0x04     '1'      0x04     '1'      0x04     '1'      
++Key 0x59 = 0x1f     '2'      0x1f     0x1f     '2'      0x1f     '2'      0x1f     '2'      
++Key 0x5a = 0x0c     '3'      0x0c     0x0c     '3'      0x0c     '3'      0x0c     '3'      
+ Key 0x5b = 0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     
+ Key 0x5c = ''       ''       ''       ''       ''       ''       ''       ''       ''       
+ Key 0x5d = ''       ''       ''       ''       ''       ''       ''       ''       ''       
+diff --git a/src/data/keymaps/Belgian (point).keymap b/src/data/keymaps/Belgian (point).keymap
+--- a/src/data/keymaps/Belgian (point).keymap	
++++ b/src/data/keymaps/Belgian (point).keymap	
+@@ -146,9 +146,9 @@
+ Key 0x55 = '='      '+'      ''       '~'      ''       '+'      '='      '~'      ''       
+ Key 0x56 = ''       ''       ''       ''       ''       ''       ''       ''       ''       
+ Key 0x57 = 0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     0x1e     
+-Key 0x58 = 0x01     '1'      0x01     0x01     '1'      0x01     '1'      0x01     '1'      
+-Key 0x59 = 0x1e     '2'      0x1e     0x1e     '2'      0x1e     '2'      0x1e     '2'      
+-Key 0x5a = 0x0b     '3'      0x0b     0x0b     '3'      0x0b     '3'      0x0b     '3'      
++Key 0x58 = 0x04     '1'      0x04     0x04     '1'      0x04     '1'      0x04     '1'      
++Key 0x59 = 0x1f     '2'      0x1f     0x1f     '2'      0x1f     '2'      0x1f     '2'      
++Key 0x5a = 0x0c     '3'      0x0c     0x0c     '3'      0x0c     '3'      0x0c     '3'      
+ Key 0x5b = 0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     0x0a     
+ Key 0x5c = ''       ''       ''       ''       ''       ''       ''       ''       ''       
+ Key 0x5d = ''       ''       ''       ''       ''       ''       ''       ''       ''       
+diff --git a/src/preferences/datatranslations/DataTranslations.cpp b/src/preferences/datatranslations/DataTranslations.cpp
+--- a/src/preferences/datatranslations/DataTranslations.cpp	
++++ b/src/preferences/datatranslations/DataTranslations.cpp	
+@@ -16,6 +16,7 @@
+ #include <Catalog.h>
+ #include <Directory.h>
+ #include <Entry.h>
++#include <File.h>
+ #include <FindDirectory.h>
+ #include <String.h>
+ #include <TextView.h>
+@@ -71,9 +72,42 @@
+ 		return B_OK;
+ 
+ 	// we need to copy the file
++	char name[B_FILE_NAME_LENGTH];
++	status = entry.GetName(name);
++	if (status != B_OK)
++		return status;
+ 
+-	// TODO!
+-	return B_ERROR;
++	BFile source(&entry, B_READ_ONLY);
++	status = source.InitCheck();
++	if (status != B_OK)
++		return status;
++
++	BFile copy(&target, name, B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
++	status = copy.InitCheck();
++	if (status != B_OK)
++		return status;
++
++	char buffer[16384];
++	ssize_t bytesRead;
++	while ((bytesRead = source.Read(buffer, sizeof(buffer))) > 0) {
++		ssize_t bytesWritten = copy.Write(buffer, bytesRead);
++		if (bytesWritten != bytesRead) {
++			status = bytesWritten < 0 ? bytesWritten : B_DEVICE_FULL;
++			break;
++		}
++	}
++	if (status == B_OK && bytesRead < 0)
++		status = bytesRead;
++
++	mode_t permissions;
++	if (status == B_OK && source.GetPermissions(&permissions) == B_OK)
++		copy.SetPermissions(permissions);
++
++	if (status != B_OK) {
++		copy.Unset();
++		BEntry(&target, name).Remove();
++	}
++	return status;
+ }
+ 
+ 
+diff --git a/src/apps/midiplayer/MidiPlayerWindow.cpp b/src/apps/midiplayer/MidiPlayerWindow.cpp
+index 97dc116..4810cc6 100644
+--- a/src/apps/midiplayer/MidiPlayerWindow.cpp
++++ b/src/apps/midiplayer/MidiPlayerWindow.cpp
+@@ -330,7 +330,7 @@ MidiPlayerWindow::LoadSettings()
+ 
+ 	file.ReadAttr("Scope", B_BOOL_TYPE, 0, &fScopeEnabled, sizeof(bool));
+ 	file.ReadAttr("Reverb", B_INT32_TYPE, 0, &fReverbMode, sizeof(int32));
+-	file.ReadAttr("Volume", B_INT32_TYPE, 0, &fWindowX, sizeof(int32));
++	file.ReadAttr("Volume", B_INT32_TYPE, 0, &fVolume, sizeof(int32));
+ 	file.ReadAttr("WindowX", B_FLOAT_TYPE, 0, &fWindowX, sizeof(float));
+ 	file.ReadAttr("WindowY", B_FLOAT_TYPE, 0, &fWindowY, sizeof(float));
+ 
+diff --git a/src/apps/switcher/CaptureWindow.cpp b/src/apps/switcher/CaptureWindow.cpp
+index 93e2c22..7667f2f 100644
+--- a/src/apps/switcher/CaptureWindow.cpp
++++ b/src/apps/switcher/CaptureWindow.cpp
+@@ -52,6 +52,8 @@ CaptureView::CaptureView()
+ 	:
+ 	BView("main", 0),
+ 	fModifierMask(B_CONTROL_KEY),
++	fLastTeam(-1),
++	fLastEvent(0),
+ 	fMovedOutWhat(0)
+ {
+ 	SetEventMask(B_POINTER_EVENTS | B_KEYBOARD_EVENTS, B_NO_POINTER_HISTORY);
+diff --git a/src/apps/switcher/PanelWindow.cpp b/src/apps/switcher/PanelWindow.cpp
+index f37c2b1..f282b86 100644
+--- a/src/apps/switcher/PanelWindow.cpp
++++ b/src/apps/switcher/PanelWindow.cpp
+@@ -139,9 +139,9 @@ PanelWindow::_UpdateShowState(uint32 how)
+ 	MoveTo(from.x + _Factor() * (to.x - from.x),
+ 		from.y + _Factor() * (to.y - from.y));
+ 
+-	if (kMsgShow && IsHidden())
++	if (how == kMsgShow && IsHidden())
+ 		Show();
+-	else if (fShowState == 0 && kMsgHide && !IsHidden())
++	else if (fShowState == 0 && how == kMsgHide && !IsHidden())
+ 		Quit();
+ 
+ 	if ((how == kMsgShow && fShowState < kMaxShowState)
+diff --git a/src/apps/workspaces/Workspaces.cpp b/src/apps/workspaces/Workspaces.cpp
+index cbb25db..1439712 100644
+--- a/src/apps/workspaces/Workspaces.cpp
++++ b/src/apps/workspaces/Workspaces.cpp
+@@ -932,6 +932,7 @@ WorkspacesWindow::MessageReceived(BMessage *message)
+ 		case kMsgToggleAutoRaise:
+ 			SetAutoRaise(!IsAutoRaising());
+ 			SetFeel(B_NORMAL_WINDOW_FEEL);
++			fSettings->SetAlwaysOnTop(false);
+ 			break;
+ 
+ 		case kMsgToggleAlwaysOnTop:
+diff --git a/src/bin/mvattr.cpp b/src/bin/mvattr.cpp
+index 4ac9ee7..2d562e1 100644
+--- a/src/bin/mvattr.cpp
++++ b/src/bin/mvattr.cpp
+@@ -81,7 +81,7 @@ moveAttribute(const char* fromFile, const char* fromAttr, const char* toFile,
+ 
+ 	int toAttrFD = fs_fopen_attr(toFileFD, toAttr, fromInfo.type,
+ 		O_CREAT | O_WRONLY | O_TRUNC);
+-	if (fromAttrFD < 0)
++	if (toAttrFD < 0)
+ 		return errno;
+ 
+ 	FileDescriptorCloser toAttrFDCloser(toAttrFD);
+@@ -120,6 +120,8 @@ moveAttributes(const char* fromFile, const char* toFile,
+ 	const char* attrPattern, uint32 flags)
+ {
+ 	// TODO: implement me (with pattern support)
++	fprintf(stderr, "%s: moving attributes to another file is not implemented "
++		"yet\n", kProgramName);
+ 	return EXIT_FAILURE;
+ }
+ 
+@@ -131,6 +133,9 @@ renameAttribute(const char* fileName, const char* fromAttr, const char* toAttr,
+ 	if ((flags & FLAG_VERBOSE) != 0)
+ 		printf("Rename attribute: %s\n", fileName);
+ 
++	if (strcmp(fromAttr, toAttr) == 0)
++		return B_OK;
++
+ 	status_t status = moveAttribute(fileName, fromAttr, fileName, toAttr,
+ 		flags);
+ 	if (status != B_OK) {
+diff --git a/src/preferences/input/InputTouchpadPrefView.cpp b/src/preferences/input/InputTouchpadPrefView.cpp
+index a4b9b5a..7daf29b 100644
+--- a/src/preferences/input/InputTouchpadPrefView.cpp
++++ b/src/preferences/input/InputTouchpadPrefView.cpp
+@@ -596,8 +596,8 @@ TouchpadPrefView::SetValues(touchpad_settings* settings)
+ 	fFingerClickBox->SetValue(settings->finger_click);
+ 	fSoftwareButtonAreasBox->SetValue(settings->software_button_areas);
+ 	fEdgeMotionOptionPopUp->SetValue(settings->edge_motion);
+-	fScrollStepXSlider->SetValue(20 - settings->scroll_xstepsize / 2);
+-	fScrollStepYSlider->SetValue(20 - settings->scroll_ystepsize / 2);
++	fScrollStepXSlider->SetValue(20 - settings->scroll_xstepsize / 3);
++	fScrollStepYSlider->SetValue(20 - settings->scroll_ystepsize / 3);
+ 	fScrollAccelSlider->SetValue(settings->scroll_acceleration);
+ 	fTapSlider->SetValue(settings->tapgesture_sensibility);
+ 	fPadBlockerSlider->SetValue(settings->padblocker_threshold);
+diff --git a/src/preferences/time/ZoneView.cpp b/src/preferences/time/ZoneView.cpp
+index 8b33c22..4d4950f 100644
+--- a/src/preferences/time/ZoneView.cpp
++++ b/src/preferences/time/ZoneView.cpp
+@@ -631,12 +631,16 @@ TimeZoneView::_ShowOrHidePreview()
+ 	if (fUseGmtTime) {
+ 		// Hardware clock uses GMT time, changing timezone will adjust the
+ 		// offset and we need to display a preview
+-		fCurrent->Show();
+-		fPreview->Show();
++		if (fCurrent->IsHidden(fCurrent))
++			fCurrent->Show();
++		if (fPreview->IsHidden(fPreview))
++			fPreview->Show();
+ 	} else {
+ 		// Hardware clock uses local time, changing timezone will adjust the
+ 		// clock and there is no offset to manage, thus, no preview.
+-		fCurrent->Hide();
+-		fPreview->Hide();
++		if (!fCurrent->IsHidden(fCurrent))
++			fCurrent->Hide();
++		if (!fPreview->IsHidden(fPreview))
++			fPreview->Hide();
+ 	}
+ }
+diff --git a/src/preferences/time/ntp.cpp b/src/preferences/time/ntp.cpp
+index c9d0a57..aa81785 100644
+--- a/src/preferences/time/ntp.cpp
++++ b/src/preferences/time/ntp.cpp
+@@ -71,7 +71,7 @@ struct ufixed64 {
+ 	bigtime_t Usecs()
+ 	{
+ 		uint32 seconds = Integer() - kSecondsBetween1900And1970;
+-		uint32 usecs = Fraction() * 1000000L / 0x100000000LL;
++		uint32 usecs = Fraction() * 1000000LL / 0x100000000LL;
+ 		return seconds * 1000000LL + usecs;
+ 	}
+ };
