@@ -1,6 +1,9 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, late: #2079 approved by 12akakor; the follow-up
+Last updated 2026-12-24, night: the user's 2011 MacBook Air shows a right
+picture with the Intel driver; the fix is open as #2093. See "MacBook Air
+2011". All seven checks of #2091 pass.
+Before that: #2079 approved by 12akakor; the follow-up
 they asked for is open as #2091 (FAT past 4 GiB on 32 bit).
 Before that: a damaged FAT volume no longer stops the
 system: opened as #2080, tested on the MacBook with build 4029, `macbook`
@@ -685,7 +688,10 @@ downloading Xcode again, opening it and accepting the license fixed it.
        system. fat_shell on macOS had it without any cast: don't use a
        fat_shell without this fix on images of more than 2 GiB. Not on
        `macbook`, as the 64 bit kernel is not affected.
-    All five branches are in the worktree /Volumes/Source/pr-small on the
+    11. #2093 `pr/intel-tiled-no-port` (`b00959f932`, opened 2026-12-24):
+       see "MacBook Air 2011". Not on `macbook` yet: main's version comes
+       with the next merge once it is in.
+    All six branches are in the worktree /Volumes/Source/pr-small on the
     M1 Mac.
     Review comments 2026-12-22 from Coldfirex (no write access, so not an
     approval): "Merge, no blockers" on all three. #1789: confirm both IDs
@@ -1177,6 +1183,37 @@ again (the test copies are gone with the 2026-11-26 image).
   directory.
 - apfs-readonly-design.md: APFS driver design, results, and the places
   where real volumes differ from Apple's reference.
+
+## MacBook Air 2011 (13 inch, MacBookAir4,2)
+
+A second Mac of the user, with RenkuOS's own builds, not ours
+(hrev60072+3779 on 2026-12-24). Intel HD 3000 (8086:0116), 1440x900, EFI
+boot.
+
+- The problem: with intel_extreme the picture was cut into columns of 128
+  pixels; only fail-safe video worked.
+- The cause: Apple's firmware starts with an X-tiled frame buffer behind
+  fences. The accelerant disables the fences, but clears the tile mode only
+  in Pipe::Enable(), through a port. The VBT does not list the internal
+  DisplayPort, so there is no port ("No ports connected").
+- The fix, #2093: program_pipe_color_modes() clears the tile mode as well.
+  Tested on the Air: the picture is right; plane A control 0x98004400
+  before, 0x98004000 after.
+- The test, air-video/run.sh, needs an intel_extreme.accelerant next to it.
+  It installs that in /boot/system/non-packaged/add-ons/accelerants for one
+  start, saves the log after a minute, and turns fail-safe video on again.
+  `result` copies the result, `keep` keeps the driver, `remove` removes it.
+  It accepts hrev60072+3779 to +4223, the versions the driver was checked
+  against. The driver used is on the stick NEWFATVO, folder air-video.
+- When #2093 is in the RenkuOS version on the Air: `run.sh remove`, as the
+  file there would keep hiding the driver of the package. That turns
+  fail-safe video on, so switch it off again in
+  ~/config/settings/kernel/drivers/kernel.
+- Still open: the driver does not find the panel, so probably no
+  brightness, no screen off, and only 1440x900 looks right. Accepting the
+  port is a bigger change: the VBT also says 1280x800, which is wrong.
+- The "modern BeOS" project (Dano) uses the same accelerant on this Air, and
+  logged "engine locked up" there, so 2D acceleration is a question too.
 
 ## Power saving and sleep (future project)
 

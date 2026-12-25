@@ -145,6 +145,11 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       (2026-12-24), waits for the merge.
 - [ ] #2091 (FAT past 4 GiB on 32 bit): opened 2026-12-24, needs two
       approvals.
+- [ ] #2093 (garbled screen on the 2011 MacBook Air): opened 2026-12-24,
+      needs a review. Once it is in the RenkuOS version on the Air, remove
+      the test driver there (HANDOFF.md, "MacBook Air 2011").
+- [ ] Later: let intel_extreme find the internal panel of that Air
+      (brightness, screen off).
 - [ ] FAT fsync() leaves out the end of the FAT (HANDOFF.md, "Pulled and
       failing USB sticks"): fix it once some of the FAT PRs are merged.
 - [ ] Later: issue #1449 (dead USB hub).
