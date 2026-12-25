@@ -1,6 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, night: the user's 2011 MacBook Air shows a right
+Last updated 2026-12-24, end of the day: an arm64 build is being set up on
+the M1 Mac, see "arm64 on Apple Silicon".
+Before that: the user's 2011 MacBook Air shows a right
 picture with the Intel driver; the fix is open as #2093. See "MacBook Air
 2011". All seven checks of #2091 pass.
 Before that: #2079 approved by 12akakor; the follow-up
@@ -1214,6 +1216,36 @@ boot.
   port is a bigger change: the VBT also says 1280x800, which is wrong.
 - The "modern BeOS" project (Dano) uses the same accelerant on this Air, and
   logged "engine locked up" there, so 2D acceleration is a question too.
+
+## arm64 on Apple Silicon (future project)
+
+The user offered DruSatori help with arm64, for once the MacBook Pro work
+is done and running. The current PRs come first.
+
+- Where RenkuOS is (2026-12-24): Tier 2. Every PR builds and starts arm64,
+  but a failure does not block. Nightlies have an arm64 disk image and an
+  ISO (made for Parallels Desktop on Apple Silicon). Most arm64 work is by
+  DruSatori, with about 16 arm64 PRs open.
+- On Apple's own hardware: no PR found for Apple's chips. It would need new
+  drivers (interrupts, storage, USB, keyboard, screen), so a VM on the M1
+  Mac is the place to start. A first way to help: test Dru's open PRs there.
+- The build folder on the M1 Mac: worktree /Volumes/Source/arm64, plain
+  origin/main (`a6a0963b5c`), output in generated.arm64. Its
+  build/jam/repositories/HaikuPorts/arm64 is changed by packages.sh, as in
+  the PR check: don't commit that.
+- The steps, scripts in arm64/ (the paths in them are this Mac's; shim/ is a
+  folder with a `sha256sum` for macOS):
+  1. In generated.arm64: `../configure -j6 --cross-tools-source
+     ../../buildtools --build-cross-tools arm64 --distro-compatibility
+     default --no-downloads`. Buildtools are at 33d46bf5c3, the project's
+     pin.
+  2. packages.sh gets the 361 packages (930 MB) from the RenkuOSPorts
+     release `arm64-packages`, and checks them.
+  3. build.sh <log> builds @nightly-mmc, giving haiku-mmc.image.
+  4. vm.sh <image> <name> [hvf|tcg] starts it in QEMU, hvf being directly on
+     the processor.
+- State when this was written: step 2 done, the compiler of step 1 still
+  building, steps 3 and 4 not tried yet.
 
 ## Power saving and sleep (future project)
 
