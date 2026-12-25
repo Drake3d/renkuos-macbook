@@ -152,9 +152,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       (brightness, screen off).
 - [ ] FAT fsync() leaves out the end of the FAT (HANDOFF.md, "Pulled and
       failing USB sticks"): fix it once some of the FAT PRs are merged.
-- [ ] arm64: finish the first build and VM start on the M1 Mac
-      (HANDOFF.md, "arm64 on Apple Silicon"). Helping Dru comes after the
-      MacBook Pro work.
+- [x] arm64: first build and VM start on the M1 Mac (2026-12-24).
+- [ ] After the MacBook Pro work: help Dru with arm64, and RenkuOS on the
+      M1 Pro Mac itself (HANDOFF.md, "arm64 on Apple Silicon").
 - [ ] Later: issue #1449 (dead USB hub).
 - [x] Builds 4025 to 4028 (2026-12-24): 4026 and 4028 tested on the MacBook
       and pushed as `913c3e6a4b`, with #1828 and #1892 by DruSatori.

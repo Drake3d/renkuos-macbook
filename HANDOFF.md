@@ -1,7 +1,8 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-24, end of the day: an arm64 build is being set up on
-the M1 Mac, see "arm64 on Apple Silicon".
+Last updated 2026-12-24, end of the day: RenkuOS arm64 builds on the M1 Mac
+and starts in a VM there; the plan for Apple's own hardware is written down.
+See "arm64 on Apple Silicon".
 Before that: the user's 2011 MacBook Air shows a right
 picture with the Intel driver; the fix is open as #2093. See "MacBook Air
 2011". All seven checks of #2091 pass.
@@ -1226,9 +1227,7 @@ is done and running. The current PRs come first.
   but a failure does not block. Nightlies have an arm64 disk image and an
   ISO (made for Parallels Desktop on Apple Silicon). Most arm64 work is by
   DruSatori, with about 16 arm64 PRs open.
-- On Apple's own hardware: no PR found for Apple's chips. It would need new
-  drivers (interrupts, storage, USB, keyboard, screen), so a VM on the M1
-  Mac is the place to start. A first way to help: test Dru's open PRs there.
+- A first way to help: test Dru's open PRs in a VM on the M1 Mac.
 - The build folder on the M1 Mac: worktree /Volumes/Source/arm64, plain
   origin/main (`a6a0963b5c`), output in generated.arm64. Its
   build/jam/repositories/HaikuPorts/arm64 is changed by packages.sh, as in
@@ -1244,8 +1243,38 @@ is done and running. The current PRs come first.
   3. build.sh <log> builds @nightly-mmc, giving haiku-mmc.image.
   4. vm.sh <image> <name> [hvf|tcg] starts it in QEMU, hvf being directly on
      the processor.
-- State when this was written: step 2 done, the compiler of step 1 still
-  building, steps 3 and 4 not tried yet.
+- State 2026-12-24: all four steps work. `a6a0963b5c` (hrev60072+4223)
+  reaches the Welcome window with hvf in 41 s, no panics.
+
+### RenkuOS on the Mac itself (goal, not started)
+
+The goal is the same as for the MacBook Pro: all devices working on the M1
+Pro Mac (MacBookPro18,1, chip t6000), next to macOS, in about 50 GB.
+
+- Not possible yet. arm64 knows only the GIC interrupt controllers, its FIQ
+  handler panics (Apple's timer should arrive as FIQ), and there are no
+  drivers for Apple's DART, USB or SSD. The boot loader does know Apple's
+  serial port. No PR found for Apple's chips: tell Dru before starting.
+- Order: 1. interrupts (AIC2 on this chip) and timer; 2. DART and USB, to
+  run from a stick; 3. keyboard and trackpad; 4. SSD, then the partition.
+- Boot setup: Asahi's installer, choice "UEFI environment only" (m1n1,
+  U-Boot and an EFI partition, about 3 GB), starts any EFI system from USB
+  or the SSD. Aurora Silicon (beta of 2026-12-22, built on Asahi) has such
+  a choice only in its source, not on its download page; its advantage is
+  M4 to M6. Look again when it is out of beta.
+- Space: Asahi keeps 38 GB free for macOS. Local Time Machine snapshots
+  blocked any shrinking on 2026-12-24. Nothing found about macOS 27.4 (a
+  beta is on this Mac). Full backup first.
+- Sources (user's decision 2026-12-24: stay on the RenkuOS side, not the
+  Haiku side, which does not allow LLM work; so not Sam Roberts' Haiku
+  branch). File headers checked that day:
+  - OpenBSD sys/arch/arm64/dev, ISC, can be ported with the Ported-from
+    trailers: aplintc (interrupts), apldart, aplns (SSD), aplsart, rtkit,
+    aplspi, aplhidev (keyboard, trackpad). Not checked yet whether they
+    cover the t6000.
+  - Asahi Linux mailbox, rtkit, sart: GPL-2.0 or MIT, can be ported as MIT.
+  - Asahi's aic, dart, nvme, spi, pinctrl, spi-hid, and the m1n1 files
+    looked at: GPL, for facts only.
 
 ## Power saving and sleep (future project)
 
