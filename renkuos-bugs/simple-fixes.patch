@@ -171,3 +171,184 @@ index 86b7efa..d8f3f2d 100644
  			free_io_interrupt_vectors(i, startVector);
  			return B_BUSY;
  		}
+--- a/src/apps/sudoku/ProgressWindow.cpp
++++ b/src/apps/sudoku/ProgressWindow.cpp
+@@ -29,7 +29,10 @@
+ 		B_MODAL_WINDOW_LOOK, B_FLOATING_APP_WINDOW_FEEL,
+ 		B_NOT_ZOOMABLE | B_NOT_RESIZABLE | B_ASYNCHRONOUS_CONTROLS
+ 			| B_NO_WORKSPACE_ACTIVATION),
+-	fRunner(NULL)
++	fRunner(NULL),
++	fRetrievedUpdate(false),
++	fRetrievedShow(false),
++	fStopped(true)
+ {
+ 	BRect rect = Bounds();
+ 
+@@ -93,6 +96,7 @@
+ 
+ 	fRetrievedUpdate = false;
+ 	fRetrievedShow = false;
++	fStopped = false;
+ 	delete fRunner;
+ 
+ 	BMessage show(kMsgShow);
+@@ -107,6 +111,8 @@
+ 
+ 	delete fRunner;
+ 	fRunner = NULL;
++	fStopped = true;
++		// messages sent before may still arrive
+ 
+ 	if (!IsHidden())
+ 		Hide();
+@@ -118,7 +124,7 @@
+ {
+ 	switch (message->what) {
+ 		case kMsgShow:
+-			if (fRetrievedUpdate && IsHidden()) {
++			if (!fStopped && fRetrievedUpdate && IsHidden()) {
+ 				Show();
+ 				Minimize(false);
+ 			}
+@@ -137,7 +143,7 @@
+ 
+ 			fRetrievedUpdate = true;
+ 
+-			if (fRetrievedShow && IsHidden()) {
++			if (!fStopped && fRetrievedShow && IsHidden()) {
+ 				Show();
+ 				Minimize(false);
+ 			}
+--- a/src/apps/sudoku/ProgressWindow.h
++++ b/src/apps/sudoku/ProgressWindow.h
+@@ -29,6 +29,7 @@
+ 		BMessageRunner*	fRunner;
+ 		bool			fRetrievedUpdate;
+ 		bool			fRetrievedShow;
++		bool			fStopped;
+ };
+ 
+ static const uint32 kMsgProgressStatusUpdate = 'SIup';
+diff --git a/src/apps/devices/DevicesView.cpp b/src/apps/devices/DevicesView.cpp
+--- a/src/apps/devices/DevicesView.cpp
++++ b/src/apps/devices/DevicesView.cpp
+@@ -77,7 +77,7 @@
+ 		new BMessage(kMsgGenerateSysInfo)));
+ 	item->SetEnabled(false);
+ 	menu->AddSeparatorItem();
+-	menu->AddItem(new BMenuItem(B_TRANSLATE("Quit"),
++	menu->AddItem(item = new BMenuItem(B_TRANSLATE("Quit"),
+ 		new BMessage(B_QUIT_REQUESTED), 'Q'));
+ 	menu->SetTargetForItems(this);
+ 	item->SetTarget(be_app);
+diff --git a/src/apps/serialconnect/XModem.cpp b/src/apps/serialconnect/XModem.cpp
+--- a/src/apps/serialconnect/XModem.cpp
++++ b/src/apps/serialconnect/XModem.cpp
+@@ -72,8 +72,8 @@
+ 					fStatus = B_TRANSLATE("CRC requested");
+ 					fUseCRC = true;
+ 					SendBlock();
+-				} else
+-					break;
++				}
++				break;
+ 			case kNAK:
+ 				if (fEotSent) {
+ 					fSink->Write(&kEOT, 1);
+diff --git a/src/apps/serialconnect/SerialApp.cpp b/src/apps/serialconnect/SerialApp.cpp
+--- a/src/apps/serialconnect/SerialApp.cpp
++++ b/src/apps/serialconnect/SerialApp.cpp
+@@ -177,10 +177,14 @@
+ 					puts(strerror(error));
+ 				else {
+ 					delete fFileSender;
++					fFileSender = NULL;
+ 					if (protocol == "xmodem")
+ 						fFileSender = new XModemSender(file, &fSerialPort, fWindow);
+-					else
+-						fFileSender = new RawSender(file, &fSerialPort, fWindow);
++					else {
++						// The constructor has already sent everything
++						RawSender sender(file, &fSerialPort, fWindow);
++						delete file;
++					}
+ 				}
+ 			} else {
+ 				message->PrintToStream();
+diff --git a/src/apps/mediaconverter/MediaConverterWindow.cpp b/src/apps/mediaconverter/MediaConverterWindow.cpp
+--- a/src/apps/mediaconverter/MediaConverterWindow.cpp
++++ b/src/apps/mediaconverter/MediaConverterWindow.cpp
+@@ -829,8 +829,10 @@
+ 		// HACK: get the fInfoView to update the duration "synchronously"
+ 		UpdateIfNeeded();
+ 		duration << fInfoView->Duration() / 1000;
+-	} else
++	} else {
++		fInfoView->Update(NULL);
+ 		duration = "0";
++	}
+ 
+ 	// update duration text controls
+ 	fStartDurationTC->SetText("0");
+diff --git a/src/apps/pulse/PulseApp.cpp b/src/apps/pulse/PulseApp.cpp
+--- a/src/apps/pulse/PulseApp.cpp
++++ b/src/apps/pulse/PulseApp.cpp
+@@ -101,6 +101,7 @@
+ 		}
+ 	}
+ 
++	fLoadInDeskbar = deskbar;
+ 	if (deskbar) {
+ 		fPrefs->window_mode = DESKBAR_MODE;
+ 		if (activecolor != 0)
+@@ -127,6 +128,11 @@
+ void
+ PulseApp::ReadyToRun()
+ {
++	if (fLoadInDeskbar && LoadInDeskbar()) {
++		PostMessage(B_QUIT_REQUESTED);
++		return;
++	}
++
+ 	if (!fRunFromReplicant)
+ 		BuildPulse();
+ 
+diff --git a/src/apps/pulse/PulseApp.h b/src/apps/pulse/PulseApp.h
+--- a/src/apps/pulse/PulseApp.h
++++ b/src/apps/pulse/PulseApp.h
+@@ -36,6 +36,7 @@
+ 
+ private:
+ 			bool			fRunFromReplicant;
++			bool			fLoadInDeskbar;
+ 			bool			fIsRunning;
+ 			PrefsWindow*	fPrefsWindow;
+ };
+diff --git a/src/add-ons/tracker/zipomatic/ZipOMaticWindow.cpp b/src/add-ons/tracker/zipomatic/ZipOMaticWindow.cpp
+--- a/src/add-ons/tracker/zipomatic/ZipOMaticWindow.cpp
++++ b/src/add-ons/tracker/zipomatic/ZipOMaticWindow.cpp
+@@ -141,6 +141,10 @@
+ 
+ 		case ZIPPO_LINE_OF_STDOUT:
+ 		{
++			if (fZippingWasStopped)
++				break;
++					// a late line must not replace "Stopped"
++
+ 			BString string;
+ 			if (message->FindString("zip_output", &string) == B_OK) {
+ 				if (string.FindFirst("Adding: ") == 0) {
+@@ -225,11 +229,10 @@
+ 	fStopButton->SetEnabled(true);
+ 	fActivityView->Start();
+ 	fFileCount = 0;
++	fZippingWasStopped = false;
+ 
+ 	fThread = new ZipperThread(message, this);
+ 	fThread->Start();
+-
+-	fZippingWasStopped = false;
+ }
+ 
+ 

@@ -205,6 +205,12 @@ the first fix are in HANDOFF.md, under the same name.
 - [ ] Terminal: wrong length of hyperlink ids.
 - [ ] PCXTranslator: palette of 16-color pictures.
 - [ ] DeskCalc: wrong rounding of a row of nines; the carry needs a fix too.
+- [ ] PoorMan: large files break off, byte ranges, connections left open.
+- [ ] SerialConnect: XMODEM sends every block twice; typing blocked after a
+      raw transfer.
+- [ ] Small ones, one PR each: Sudoku progress window, Devices "Quit", Pulse
+      `--deskbar`, MediaConverter details, ZipOMatic "Stopped", People right
+      click, LaunchBox "Autostart".
 - [ ] MediaPlayer: try to make a playlist skip a file on RenkuOS first.
 
 ## Power saving and sleep (see HANDOFF.md, same title)

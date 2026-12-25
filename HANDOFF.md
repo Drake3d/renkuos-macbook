@@ -834,13 +834,14 @@ The user wants the open PRs finished first.
 
 ### Bugs from the "modern BeOS" project (checked 2026-12-25, not started)
 
-That session collected 16 entries (the last one added later that day) while running its programs and kernel work
+That session collected 28 entries while running its programs and kernel work
 on RenkuOS. Each was checked again by reading the source of RenkuOS main
-`bec45c8f90`; nothing was run, and no PR or issue is open for them except
-where noted. The user wants the open PRs finished first.
+(1 to 11 at `bec45c8f90`, 12 to 21 at `033e979ab6`); nothing was run, and no
+PR or issue is open for them except where noted. The user wants the open PRs finished first.
 `renkuos-bugs/simple-fixes.patch` holds that session's fixes for the entries
-marked (patch). It applies to main and `macbook`, but has not been built or
-tested on RenkuOS. Give each area a PR of its own.
+marked (patch), except those for PoorMan, which are only in that session's
+`RENKUOS-BUGS.patch`. It applies to main and `macbook`, but has not been
+built or tested on RenkuOS. The fixes for 12 and 17 are not complete, see there. Give each area a PR of its own.
 
 Confirmed, in the suggested order:
 
@@ -896,6 +897,44 @@ Confirmed, in the suggested order:
       function, not in DeskCalc itself. To see it there: type 1.99999...
       (about 30 nines) and Enter in a narrow window. No patch. Open PRs touch
       CalcView.cpp and CalcWindow.cpp, not this file.
+
+Added later on 2026-12-25, small programs, after 1 to 11:
+
+12. PoorMan (web server), first of this group. `PoorManServer.cpp`:
+    - The accepted connection inherits non-blocking mode from the listening
+      socket, so a large file breaks off once the send buffer is full; a
+      partial send() is ignored too. (patch)
+    - A `Range:` request is answered with everything up to the end of the
+      file. (patch, **not complete**: when the server ignores the range, for
+      example because If-Range does not match, it answers 200 with the full
+      length but still seeks to the start of the range. Seek to 0 when
+      `got_range` is 0.)
+    - Over the connection limit, the 503 is sent but the connection is never
+      closed and `hc` leaks. (patch) The same leak when spawn_thread() fails
+      is not in the patch.
+    - "Clear log file" calls fclose(NULL) if the file can't be opened. (patch)
+    - Before starting, read entry 21 of that session's list and ask the user.
+13. SerialConnect, `XModemSender::BytesReceived()`: the first 'C' sends the
+    first block and falls through into kNAK, which sends it again; every
+    block then goes out twice. (patch)
+14. SerialConnect, raw sending: `fFileSender` stays set after the file is
+    sent, so typing is dropped until something is received, and that first
+    data is dropped as well. The file object leaks. (patch)
+15. Sudoku, `ProgressWindow`: a message still in the queue after Stop()
+    shows the window again. (patch)
+16. Devices: `item` still points at "Generate system information" when its
+    target is set, so "Quit" goes to the view, which ignores it. (patch)
+17. Pulse: `--deskbar` only stores the mode and opens the normal window;
+    LoadInDeskbar() exists. (patch, **not complete**: LoadInDeskbar() also
+    returns false when the replica is already there, so a second
+    `Pulse --deskbar` still opens a window.)
+18. MediaConverter: the details of a removed file stay, since
+    `fInfoView->Update(NULL)` is never called. (patch)
+19. ZipOMatic: a late line of output replaces "Stopped". (patch)
+20. People, `PictureView::MouseDown()`: with a picture, the right button
+    starts a drag too, so the menu opens only on the border. No patch.
+21. LaunchBox: "Autostart" is saved and read back, but nothing in the tree
+    uses it. No patch; decide whether to make it work or remove it.
 
 Plausible, needs a test first:
 
