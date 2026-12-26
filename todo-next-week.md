@@ -141,7 +141,8 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       `Assisted-by:` for Claude (KevinAdams05).
 - [x] BFS fix for the `fRootNode` leak: #2042, merged (2026-12-24).
 - [ ] #2057 (BFS journal after a failed mount): rebased onto main with #1718,
-      pushed as `9beb3f63c7` (2026-12-25), needs two new approvals. If GitHub
+      changed after a review, pushed as `b9e974e5b7` (2026-12-26), needs two
+      new approvals and the promised MacBook test (transfer/START-HERE.md). If GitHub
       still says "review required" after that, ask a maintainer. Follow-up asked by both: drop the bitmap repair of a
       refused mount instead of writing it.
 - [ ] #2079 (FAT panic when a block can't be read): approved by 12akakor

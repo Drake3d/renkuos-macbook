@@ -1,6 +1,15 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-25, 22:30: #2080 is merged as well, so five PRs are
+Last updated 2026-12-26: the work moves to the user's M3 Mac. START-HERE.md
+and setup-new-mac.sh on the Source drive (copies in transfer/) say how to go
+on; the scripts from the scratch folder are in /Volumes/Source/tools.
+#2057 was changed after Coldfirex's review (`b9e974e5b7`): a refused mount
+drops the bitmap repair, a log of less than 10 blocks makes the volume
+read-only, and checkfs no longer tries to repair a read-only volume. It needs
+new approvals, and a MacBook test that the user promised there. Coldfirex
+also asks to merge #2091 before #2079. Found and not started: a BFS deadlock
+between the bitmap repair and the first write after mounting (it is in main).
+Before that (2026-12-25, 22:30): #2080 is merged as well, so five PRs are
 open. #1961, #2079, #2091 and #2093 are approved and ready to merge. #2057
 is rebased onto main with #1718 (`9beb3f63c7`, tested in a VM and with
 bfs_shell only) and needs new approvals. Coldfirex reviewed #1961: no
@@ -707,7 +716,7 @@ downloading Xcode again, opening it and accepting the license fixed it.
        when it fails its check at mount (the leak named on #1802).
        Approved by KevinAdams05 and 12akakor, MERGED 2026-12-24 (evening;
        merge commit `2d1fad71eb`).
-    7. #2057 `pr/bfs-failed-mount-journal` (`9beb3f63c7`):
+    7. #2057 `pr/bfs-failed-mount-journal` (`b9e974e5b7`, before `9beb3f63c7`):
        shuts down the journal when a mount fails later on. Before, its
        flusher thread was left behind and could panic. The reviewer agent
        found a race with that thread, so it is stopped first and the log is
