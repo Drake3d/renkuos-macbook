@@ -76,12 +76,13 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [x] #1961: label added, 12akakor's question about the code's origin
       answered, pch_i2c's copyright line added and pushed (2026-12-24).
 - [ ] #1961: approved by DruSatori (2026-12-24); 12akakor's approval was a
-      comment. Waits for the merge.
+      comment. Coldfirex: no blockers, question answered (2026-12-25). Waits
+      for the merge.
       Watch for their boot test on a ThinkPad X270.
 - [ ] Follow-ups promised on #1961: scan ACPI once for all SPI ports; limit
       large slow transfers.
 - [ ] SPI part 3 (keyboard and trackpad driver) once #1961 is merged; include
-      `8311c3da5e`.
+      `8311c3da5e` and what we promised Coldfirex (HANDOFF.md, SPI series).
 - [ ] IPv6: wait until RenkuOS's IPv6 PRs are merged (HANDOFF.md, item 12),
       then merge `main`, build from scratch and test with IPv6 on. Build 4024
       has all but #1462. Until
@@ -139,10 +140,9 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
 - [ ] New PRs: put a one-sentence revert plan in the description, and only
       `Assisted-by:` for Claude (KevinAdams05).
 - [x] BFS fix for the `fRootNode` leak: #2042, merged (2026-12-24).
-- [ ] #2057 (BFS journal after a failed mount): approved by 12akakor and
-      DruSatori (2026-12-24). GitHub still says "review required", cause
-      not known: if it stays blocked once the others are merged, ask a
-      maintainer. Follow-up asked by both: drop the bitmap repair of a
+- [ ] #2057 (BFS journal after a failed mount): rebased onto main with #1718,
+      pushed as `9beb3f63c7` (2026-12-25), needs two new approvals. If GitHub
+      still says "review required" after that, ask a maintainer. Follow-up asked by both: drop the bitmap repair of a
       refused mount instead of writing it.
 - [ ] #2079 (FAT panic when a block can't be read): approved by 12akakor
       and DruSatori (2026-12-24), waits for the merge. Both ask for
@@ -171,7 +171,7 @@ fixes are shelved in bluetooth-fixes-shelved.patch (see HANDOFF.md, item 8).
       MacBook, pushed as `dd933e6f18` (2026-12-24).
 - [x] #2080 (that fix): rebased onto main with #1791 and DruSatori's comment
       added, pushed as `0771f9c27d` (2026-12-25).
-- [ ] #2080 needs two new approvals after that push.
+- [x] #2080 merged (2026-12-26 UTC).
 - [ ] Decide on the crash when a file is created during a pull (HANDOFF.md,
       "Pulled and failing USB sticks").
 - [ ] Maybe: a follow-up so FAT respects the dirty mark when mounting.

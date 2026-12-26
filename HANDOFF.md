@@ -1,6 +1,16 @@
 # RenkuOS on the MacBookPro14,1: handoff
 
-Last updated 2026-12-25, evening: #1791 is merged. KevinAdams05 tested
+Last updated 2026-12-25, 22:30: #2080 is merged as well, so five PRs are
+open. #1961, #2079, #2091 and #2093 are approved and ready to merge. #2057
+is rebased onto main with #1718 (`9beb3f63c7`, tested in a VM and with
+bfs_shell only) and needs new approvals. Coldfirex reviewed #1961: no
+blockers; what we promised there is listed with part 3 of the SPI series.
+RenkuOS main is at `c639abb951`, not merged into `macbook`. Merging it gives
+conflicts in bfs/Journal.cpp, bfs/Volume.cpp and fat/kernel_interface.cpp.
+Build 4030 needs careful BFS tests before it goes on the MacBook: #1718
+changes how BFS writes its log and frees blocks. Also new: #1868 (ignored
+signals no longer interrupt system calls).
+Before that (evening): #1791 is merged. KevinAdams05 tested
 and approved #2057, #2079, #2080 and #2091. #2080 is rebased onto main with
 #1791 (`0771f9c27d`, tested in a VM only) and needs new approvals. #2057
 still shows "review required" in spite of three approvals. #1556 is merged,
@@ -490,6 +500,17 @@ downloading Xcode again, opening it and accepting the license fixed it.
       3. apple_spi driver, after #1961 is merged, with the fix
          `8311c3da5e` (`5bae97f079` with `1212c00b37` and the
          driver parts of later commits, ~2,450 lines).
+         Promised to Coldfirex on #1961 (2026-12-25), as commits at the
+         start of part 3, tested on the MacBook together with it:
+         - pch_spi refuses `cs_change` between transfers
+           (B_NOT_SUPPORTED) until it is shown to work; nothing uses it.
+           If Coldfirex wants it in #1961 itself, do it there.
+         - clear SSCR1 and disable INTx (PCI_command_int_disable) at init.
+         - let the transmit FIFO run empty after a timeout.
+         - comments: a single chip select is our limit, not checked for the
+           hardware; get_config() and set_config() can wait for the bus.
+         - later, together with pch_i2c: match the ACPI node within the PCI
+           root bridge, not by _ADR alone.
       4. Backlight (`6cd5e7ad96`), media keys (`4831765610`,
          `34b2656f58`), media_keys filter (`063b42ca33`, `c9340c97f7`,
          `2df099a602`), ~500 lines.
@@ -686,7 +707,7 @@ downloading Xcode again, opening it and accepting the license fixed it.
        when it fails its check at mount (the leak named on #1802).
        Approved by KevinAdams05 and 12akakor, MERGED 2026-12-24 (evening;
        merge commit `2d1fad71eb`).
-    7. #2057 `pr/bfs-failed-mount-journal` (`989fc64664`, on top of #2042):
+    7. #2057 `pr/bfs-failed-mount-journal` (`9beb3f63c7`):
        shuts down the journal when a mount fails later on. Before, its
        flusher thread was left behind and could panic. The reviewer agent
        found a race with that thread, so it is stopped first and the log is
@@ -695,14 +716,19 @@ downloading Xcode again, opening it and accepting the license fixed it.
        left behind; a too small log 5 of 5. 12akakor approved it on
        2026-12-24; GitHub still asks for a review. Optional from that
        review: a refused mount could drop the bitmap repair instead of
-       writing it. When #1718 is resolved with it, keep both changes. #1962 and #1718
-       conflict with it in `~Journal()`; #1855 doesn't.
+       writing it. Rebased on 2026-12-25 after #1718 was merged: both changes
+       in `~Journal()` are kept, and after the abort it calls
+       FlushLogAndBlocks() instead of FlushDevice(), as the log entries are
+       retired there now. The approvals of 12akakor, DruSatori and
+       KevinAdams05 were for the version before (`989fc64664`), which GitHub
+       showed as "review required" all the same. The new version was not
+       tested on the MacBook. #1962 may still conflict.
     8. #2079 `pr/fat-failed-getblk` (`6aa7c44e2a`, opened 2026-12-24): no
        panic when the FAT driver can't read a block. Details in "Pulled
        and failing USB sticks". Approved by 12akakor on 2026-12-24; by
        convention it gets a second approval. Optional from that review:
        dosfs_mkdir() could return B_IO_ERROR when getblk() fails.
-    9. #2080 `pr/fat-no-panic-on-damage` (`0771f9c27d`, opened 2026-12-24):
+    9. #2080, MERGED 2026-12-26 (UTC), `pr/fat-no-panic-on-damage` (`0771f9c27d`):
        a damaged FAT volume refuses changes instead of a panic and a
        remount. Details in "Pulled and failing USB sticks". High-risk path:
        needs two approvals. Rebased on 2026-12-25 after #1791 was
@@ -1407,6 +1433,11 @@ again (the test copies are gone with the 2026-11-26 image).
   QEMU: vm/dg-run.sh `<iso> <tag> [dg-vm.sh|dgr-vm.sh]` (dgr-vm.sh replaces
   damaged files). It needs broken.img, a disk image with the unpacked
   damaged.img as its partition at sector 2048.
+  vm/jr-run.sh `<iso> <tag> <script> <disk images>...` (#2057) runs jr-vm.sh
+  (refused mounts of damaged BFS volumes; needs the lk-*.img images of the
+  M1 Mac's scratch folder) or nu-vm.sh (normal BFS use on an empty image that
+  starts with BFSUSE, then checkfs). On macOS, the tree's grow_test.sh needs
+  a `head` that knows `-c 150M`, or it tests with empty files.
   vm/ov-vm.sh (#2091) runs in the same way, with a 6 GiB FAT32 volume that
   has /dira at cluster 3000 and /dirb at cluster 1051576 (4 KiB clusters).
   vm/fat-nextfree.py `<image> <cluster>` sets where fat_shell puts the next
@@ -1550,7 +1581,8 @@ To do:
    The user decided: we fix it after the current PRs. Look at #1460 first:
    it changes the same place, for Haswell only; build on it if it is merged.
 5. Idea (the user, 2026-12-24): a Power preferences panel. There is none in
-   the tree, and no open PR for one was found. Not started, not decided.
+   the tree, and no PR or issue for one was found (searched again on
+   2026-12-25). Not started, not decided.
    The settings are spread out today:
    - screen off when idle: ScreenSaver preferences
    - brightness: Screen preferences
