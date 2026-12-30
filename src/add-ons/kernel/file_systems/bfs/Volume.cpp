@@ -375,6 +375,10 @@ Volume::_MountFailed(status_t status)
 	// We need to wait for the block allocator to finish
 	fBlockAllocator.Uninitialize();
 
+	// It may have repaired the block bitmap. If that is not in the log yet,
+	// don't write it to a volume that is refused.
+	fJournal->AbortUnwrittenChanges();
+
 	// This also stops the log flusher thread
 	delete fJournal;
 	fJournal = NULL;

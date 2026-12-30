@@ -1,4 +1,5 @@
 /*
+ * Copyright 2020, Jérôme Duval, jerome.duval@gmail.com.
  * Copyright 2026, RenkuOS Contributors.
  * Distributed under the terms of the MIT License.
  * SPDX-License-Identifier: MIT

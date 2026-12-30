@@ -135,6 +135,7 @@ static status_t iterative_io_finished_hook(void* cookie, io_request* request, st
 
 static status_t _dosfs_sync(mount* volume, bool data);
 static status_t _dosfs_fsync(vnode* bsdNode);
+static void _dosfs_undo_grow(vnode* bsdNode, off_t size, off_t grownSize);
 static status_t _dosfs_read_vnode(mount* bsdVolume, const ino_t id, vnode** newNode, bool createFileCache = true);
 
 static status_t bsd_volume_init(fs_volume* fsVolume, const uint32 flags, mount** volume);
@@ -586,17 +587,11 @@ dosfs_write_fs_stat(fs_volume* volume, const struct fs_info* info, uint32 mask)
 	uint32 labelOffset = ebsOffset + 5;
 	char* memoryLabel = fatVolume->pm_dev->si_name;
 	if (buffer[ebsOffset] == EXBOOTSIG) {
-		// double check the position by verifying the name presently stored there
-		char bpbLabel[SHORT_TO_UTF8_SIZE];
-		int length
-			= label_from_fat(buffer + labelOffset, reinterpret_cast<uchar*>(bpbLabel), fatVolume);
-		if (length >= 0 && strcmp(bpbLabel, memoryLabel) == 0) {
-			memcpy(buffer + labelOffset, fatLabel, LABEL_LENGTH);
-		} else {
-			INFORM("wfsstat: BPB position check failed\n");
-			block_cache_set_dirty(blockCache, 0, false, -1);
-			status = B_ERROR;
-		}
+		// The label's offset in the BPB is fixed, so comparing the name stored there with the
+		// mounted one (which comes from the root directory) checks no position. A rename that
+		// changed only one of the two copies leaves them different; writing the label regardless
+		// repairs such a volume at its next rename.
+		memcpy(buffer + labelOffset, fatLabel, LABEL_LENGTH);
 	}
 	block_cache_put(blockCache, 0);
 
@@ -915,6 +910,8 @@ dosfs_remove_vnode(fs_volume* volume, fs_vnode* vnode, bool reenter)
 		status = discard_clusters(bsdNode, 0);
 		if (status != B_OK)
 			REPORT_ERROR(status);
+		// This must not keep the node in the vcache: the truncation below, which
+		// would set the status anew, is skipped on a damaged volume.
 		status = B_OK;
 	}
 
@@ -1365,6 +1362,40 @@ _dosfs_fsync(struct vnode* bsdNode)
 		status = externStatus;
 
 	RETURN_ERROR(status);
+}
+
+
+/*! Shrink a file back to \a size after its growth to \a grownSize could
+	not be completed, for example because filling the new part with zeros
+	was interrupted by a signal: the new clusters still hold whatever the
+	disk had there before. Does nothing if the size changed meanwhile.
+	The caller must not hold the node lock.
+*/
+static void
+_dosfs_undo_grow(vnode* bsdNode, off_t size, off_t grownSize)
+{
+	denode* fatNode = reinterpret_cast<denode*>(bsdNode->v_data);
+	msdosfsmount* fatVolume = fatNode->de_pmp;
+	int truncFlag
+		= (bsdNode->v_mount->mnt_flag & MNT_SYNCHRONOUS) != 0 ? IO_SYNC : 0;
+
+	WriteLocker locker(bsdNode->v_vnlock->haikuRW);
+	if (static_cast<off_t>(fatNode->de_FileSize) != grownSize)
+		return;
+
+	// As in dosfs_wstat(): detrunc() must not zero the end of the last
+	// cluster through the file cache while the node is locked.
+	bsdNode->v_resizing = true;
+	rw_lock_write_lock(&fatVolume->pm_fatlock.haikuRW);
+	status_t status = B_FROM_POSIX_ERROR(detrunc(fatNode, size, truncFlag,
+		NOCRED));
+	rw_lock_write_unlock(&fatVolume->pm_fatlock.haikuRW);
+	bsdNode->v_resizing = false;
+	if (status != B_OK)
+		REPORT_ERROR(status);
+	locker.Unlock();
+
+	file_cache_set_size(bsdNode->v_cache, fatNode->de_FileSize);
 }
 
 
@@ -2020,9 +2051,13 @@ dosfs_wstat(fs_volume* volume, fs_vnode* vnode, const struct stat* stat, uint32 
 			// avoid deadlock with dosfs_io
 		file_cache_set_size(bsdNode->v_cache, fatNode->de_FileSize);
 		if (shrinking == false && (statMask & B_STAT_SIZE_INSECURE) == 0) {
-			status = fill_gap_with_zeros(bsdNode, previousSize, fatNode->de_FileSize);
-			if (status != B_OK)
+			off_t grownSize = fatNode->de_FileSize;
+			status = fill_gap_with_zeros(bsdNode, previousSize, grownSize);
+			if (status != B_OK) {
+				// Do not leave old disk contents readable in the new part
+				_dosfs_undo_grow(bsdNode, previousSize, grownSize);
 				RETURN_ERROR(status);
+			}
 		}
 		locker.Lock();
 
@@ -2354,7 +2389,8 @@ dosfs_open(fs_volume* volume, fs_vnode* vnode, int openMode, void** _cookie)
 	// made read-only below on a read-only volume or for a read-only file,
 	// and the truncation would still happen: detrunc() would free clusters
 	// on a read-only mount, which panics (an ASSERT in msdosfs_fat.c that
-	// the volume is not read-only). Refuse it here.
+	// the volume is not read-only). Refuse it here, and also on a volume
+	// that was found to be damaged.
 	if ((openMode & O_TRUNC) != 0) {
 		if (CHANGES_REFUSED(fatVolume))
 			return B_READ_ONLY_DEVICE;
@@ -2566,39 +2602,45 @@ dosfs_write(fs_volume* volume, fs_vnode* vnode, void* cookie, off_t pos, const v
 		ASSERT(fatNode->de_FileSize == static_cast<unsigned long>(pos) + *length);
 	}
 
+	const off_t grownSize = fatNode->de_FileSize;
 	locker.Unlock();
-	status = file_cache_set_size(bsdNode->v_cache, fatNode->de_FileSize);
-	if (status == B_OK) {
-		status = file_cache_write(bsdNode->v_cache, fatCookie, pos, buffer, length);
-		if (status != B_OK) {
-			REPORT_ERROR(status);
-			status = B_OK;
-		}
-		if (*length == 0)
-			status = B_IO_ERROR;
-	}
-	if (status != B_OK) {
-		// complete write failure
-		if (origSize < fatNode->de_FileSize) {
-			// return file to its previous size
-			int truncFlag = ((bsdVolume->mnt_flag & MNT_SYNCHRONOUS) != 0) ? IO_SYNC : 0;
-			locker.Lock();
-			rw_lock_write_lock(&fatVolume->pm_fatlock.haikuRW);
-			status_t undoStatus = B_FROM_POSIX_ERROR(detrunc(fatNode, origSize, truncFlag, NOCRED));
-			if (undoStatus != 0)
-				REPORT_ERROR(undoStatus);
-			rw_lock_write_unlock(&fatVolume->pm_fatlock.haikuRW);
-			locker.Unlock();
-			file_cache_set_size(bsdNode->v_cache, origSize);
-		}
-		RETURN_ERROR(status);
-	}
-
-	// do the zeroing that is disabled in deextend
-	if (static_cast<u_long>(pos) > origSize) {
+	status = file_cache_set_size(bsdNode->v_cache, grownSize);
+	if (status == B_OK && static_cast<u_long>(pos) > origSize) {
+		// Do the zeroing that is disabled in deextend, before the data: if
+		// it fails, the write fails and the file returns to its previous
+		// size below, so no old disk contents stay readable in the gap.
 		status = fill_gap_with_zeros(bsdNode, origSize, pos);
 		if (status != B_OK)
 			REPORT_ERROR(status);
+	}
+	if (status == B_OK) {
+		const size_t requested = *length;
+		status = file_cache_write(bsdNode->v_cache, fatCookie, pos, buffer, length);
+		if (status != B_OK) {
+			REPORT_ERROR(status);
+			// The file cache leaves the size alone when it wrote nothing
+			// before the error; otherwise the size is what it wrote.
+			if (*length == requested)
+				*length = 0;
+			if (*length > 0)
+				status = B_OK;
+		} else if (*length == 0)
+			status = B_IO_ERROR;
+
+		// A short write into the grown part: the file keeps only what was
+		// written, so its end shows no old disk contents. A write that did
+		// not grow the file keeps its size.
+		const off_t keep = max_c(pos + static_cast<off_t>(*length),
+			static_cast<off_t>(origSize));
+		if (status == B_OK && keep < grownSize)
+			_dosfs_undo_grow(bsdNode, keep, grownSize);
+	}
+	if (status != B_OK) {
+		// complete write failure
+		// return file to its previous size
+		if (static_cast<off_t>(origSize) < grownSize)
+			_dosfs_undo_grow(bsdNode, origSize, grownSize);
+		RETURN_ERROR(status);
 	}
 
 	if ((bsdVolume->mnt_flag & MNT_SYNCHRONOUS) != 0) {

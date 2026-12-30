@@ -336,8 +336,10 @@ enum {
 	FLAG_DELETING				= 0x2000,
 	FLAG_POLICY_PENDING			= 0x4000,
 		// connect()'s SYN waits for the connection policy to decide
-	FLAG_AUTO_SEND_BUFFER_SIZE	= 0x8000
+	FLAG_AUTO_SEND_BUFFER_SIZE	= 0x8000,
 		// the send buffer grows with the connection (no SO_SNDBUF set)
+	FLAG_RTO_RECOVERY			= 0x10000
+		// retransmission-timeout recovery is still waiting for its recovery point
 };
 
 static const size_t kMaxAutoSendBufferSize = 4 * 1024 * 1024;
@@ -468,6 +470,9 @@ TCPEndpoint::TCPEndpoint(net_socket* socket)
 	fSendSizingTimestamp(0),
 	fCongestionWindow(0),
 	fSlowStartThreshold(0),
+	fFRTOState(FRTO_NONE),
+	fFRTOPipePrevious(0),
+	fFRTORetransmitEnd(0),
 	fState(CLOSED),
 	fFlags(FLAG_OPTION_WINDOW_SCALE | FLAG_OPTION_TIMESTAMP
 		| FLAG_OPTION_SACK_PERMITTED | FLAG_AUTO_RECEIVE_BUFFER_SIZE
@@ -1325,8 +1330,6 @@ TCPEndpoint::_CancelConnectionTimers()
 status_t
 TCPEndpoint::_Disconnect(bool closing)
 {
-	tcp_state previousState = fState;
-
 	if (fState == SYNCHRONIZE_RECEIVED || fState == ESTABLISHED) {
 		// We "should send a RST if there is any unread received data,
 		// or if any new data is received" (RFC 2525 § 2.17). This
@@ -1343,13 +1346,20 @@ TCPEndpoint::_Disconnect(bool closing)
 
 	status_t status = _SendQueued();
 	if (status != B_OK) {
-		fState = previousState;
-		T(State(this));
+		// The finish stays pending in the new state: _SendQueued() arms the
+		// retransmit timer on its failure paths, and the retry then attaches
+		// the FIN to the end of the queue as it would have here. Reverting
+		// the state instead would strand the connection -- nothing ever
+		// re-enters _Disconnect(), and without the finish state no FIN is
+		// attached again, so the peer waits for an end of stream that never
+		// comes (issue #1929).
 		return status;
 	}
 
-	if ((fFlags & FLAG_USER_CLOSED) != 0)
-		fState = CLOSED;
+	// No CLOSED transition here: _SendQueued() makes it when the reset
+	// really goes out. Setting it whenever the send call succeeded dropped
+	// the reset (and the data past the window) whenever only part of the
+	// queue could be sent.
 
 	return B_OK;
 }
@@ -1451,9 +1461,100 @@ TCPEndpoint::_HandleReset(status_t error)
 }
 
 
+static uint32
+initial_congestion_window(uint32 maxSegmentSize)
+{
+	if (maxSegmentSize > 2190)
+		return 2 * maxSegmentSize;
+	if (maxSegmentSize > 1095)
+		return 3 * maxSegmentSize;
+	return 4 * maxSegmentSize;
+}
+
+
+/*!	Forward RTO-Recovery (RFC 5682) acknowledgment decision. Evaluates what
+	an incoming acknowledgment implies while a retransmission timeout is
+	being monitored, advances the F-RTO state, and returns the action the
+	caller should take.
+
+	The basic algorithm retransmits only the first unacknowledged segment
+	after the timeout. If an acknowledgment then advances beyond data that
+	was retransmitted, it must cover a pre-timeout transmission, proving the
+	timeout spurious. Duplicate acknowledgments instead indicate genuine
+	loss, in which case the algorithm exits and conventional RTO recovery
+	continues.
+*/
+int32
+TCPEndpoint::_FRTOAcknowledgeAction(tcp_sequence acknowledge, bool duplicate,
+	bool windowOpen, bool newDataAvailable)
+{
+	if (fFRTOState == FRTO_FIRST_ACK) {
+		if (duplicate) {
+			// step 2a: no evidence either way, conventional recovery
+			fFRTOState = FRTO_NONE;
+			return FRTO_ACTION_CONVENTIONAL;
+		}
+
+		if (acknowledge < fFRTORetransmitEnd) {
+			// step 2a: the acknowledgment does not cover all data that was
+			// retransmitted after the timeout, so it provides no evidence
+			// either way
+			fFRTOState = FRTO_NONE;
+			return FRTO_ACTION_CONVENTIONAL;
+		}
+
+		if (acknowledge >= fSendMax) {
+			// step 2a: covers everything transmitted, which is the common
+			// shape of a lost fast retransmission -- not enough evidence
+			fFRTOState = FRTO_NONE;
+			return FRTO_ACTION_CONVENTIONAL;
+		}
+
+		if (!windowOpen || !newDataAvailable) {
+			// step 2b: without new data to send the pipe would stall,
+			// the recommended action is conventional recovery
+			fFRTOState = FRTO_NONE;
+			return FRTO_ACTION_CONVENTIONAL;
+		}
+
+		// step 2b: partial advance -- transmit new segments instead of
+		// continuing the retransmission, and watch the next acknowledgment
+		fFRTOState = FRTO_SECOND_ACK;
+		return FRTO_ACTION_SEND_NEW;
+	}
+
+	if (fFRTOState == FRTO_SECOND_ACK) {
+		fFRTOState = FRTO_NONE;
+		if (duplicate) {
+			// step 3a: genuine loss is likely, continue conventional
+			// recovery with a window reflecting the elapsed round trips
+			fCongestionWindow = min_c(fCongestionWindow,
+				3 * fSendMaxSegmentSize);
+			return FRTO_ACTION_CONVENTIONAL;
+		}
+
+		// step 3b: only one segment was retransmitted after the timeout,
+		// and it was already covered by the first acknowledgment -- so this
+		// advance must acknowledge a pre-timeout transmission, which proves
+		// the timeout spurious
+		return FRTO_ACTION_SPURIOUS;
+	}
+
+	return FRTO_ACTION_NONE;
+}
+
+
 void
 TCPEndpoint::_DuplicateAcknowledge(tcp_segment_header &segment)
 {
+	// During RTO recovery, duplicate acknowledgments do not trigger limited
+	// transmit, fast retransmit, or another retransmission burst. RFC 5682
+	// conventional recovery continues retransmitting the unacknowledged data
+	// in slow start as the congestion window permits it; a duplicate ACK does
+	// not by itself rewind SND.NXT.
+	if ((fFlags & FLAG_RTO_RECOVERY) != 0)
+		return;
+
 	if (fDuplicateAcknowledgeCount == 0)
 		fPreviousFlightSize = (fSendMax - fSendUnacknowledged).Number();
 
@@ -1723,12 +1824,7 @@ TCPEndpoint::_PrepareReceivePath(tcp_segment_header& segment)
 		}
 	}
 
-	if (fSendMaxSegmentSize > 2190)
-		fCongestionWindow = 2 * fSendMaxSegmentSize;
-	else if (fSendMaxSegmentSize > 1095)
-		fCongestionWindow = 3 * fSendMaxSegmentSize;
-	else
-		fCongestionWindow = 4 * fSendMaxSegmentSize;
+	fCongestionWindow = initial_congestion_window(fSendMaxSegmentSize);
 
 	fSendMaxSegments = fCongestionWindow / fSendMaxSegmentSize;
 	fSlowStartThreshold = (uint32)segment.advertised_window << fSendWindowShift;
@@ -2020,6 +2116,20 @@ TCPEndpoint::_Receive(tcp_segment_header& segment, net_buffer* buffer)
 		}
 	}
 
+	if (fState == TIME_WAIT && (segment.flags & TCP_FLAG_FINISH) != 0
+		&& (segment.flags & TCP_FLAG_RESET) == 0
+		&& tcp_sequence(segment.sequence + buffer->size) < fReceiveNext) {
+		// Retransmitted FIN: its sequence number has already been consumed,
+		// so the duplicate trimming below would strip the flag unseen, and
+		// the segment would be dropped without a word. But the peer
+		// retransmits because it never received our acknowledgement, so
+		// answer again, and restart the 2MSL timeout as RFC 9293
+		// section 3.10.7.4 requires of TIME-WAIT. In every other state the
+		// sequence check above already answers this segment out of window.
+		_UpdateTimeWait();
+		return DROP | IMMEDIATE_ACKNOWLEDGE;
+	}
+
 	if ((segment.flags & TCP_FLAG_RESET) != 0) {
 		// Is this a valid reset?
 		// We generally ignore resets in time wait state (see RFC 1337)
@@ -2162,12 +2272,66 @@ TCPEndpoint::_Receive(tcp_segment_header& segment, net_buffer* buffer)
 			if (buffer->size == 0 && !windowChanged
 				&& (segment.flags & TCP_FLAG_FINISH) == 0 && fSendUnacknowledged != fSendMax) {
 				TRACE("Receive(): duplicate ack!");
+				if (fFRTOState != FRTO_NONE) {
+					const bool sentNewData = fFRTOState == FRTO_SECOND_ACK;
+					int32 frtoAction = _FRTOAcknowledgeAction(segment.acknowledge,
+						true, false, false);
+					if (frtoAction == FRTO_ACTION_CONVENTIONAL && sentNewData) {
+						// RFC 5682 step 3a: leave the new-data probe behind and
+						// restart conventional go-back-N recovery at SND.UNA.
+						fSendNext = segment.acknowledge;
+						_SendQueued();
+					}
+				}
 				_DuplicateAcknowledge(segment);
 			}
 		} else if (segment.acknowledge < fSendUnacknowledged) {
 			return DROP;
 		} else {
 			// this segment acknowledges in flight data
+
+			bool sendFRTONewData = false;
+			bool spuriousRTO = false;
+			if (fFRTOState != FRTO_NONE) {
+				const bool sentNewData = fFRTOState == FRTO_SECOND_ACK;
+				uint32 flightSizeAfterAcknowledge
+					= (fSendMax - segment.acknowledge).Number();
+				int32 frtoAction = _FRTOAcknowledgeAction(segment.acknowledge,
+					false, fSendWindow > flightSizeAfterAcknowledge,
+					fSendQueue.Available(fSendMax) != 0);
+
+				if (frtoAction == FRTO_ACTION_CONVENTIONAL && sentNewData) {
+					// The probe phase is over. Rewind before _Acknowledged() so
+					// its final queued send resumes go-back-N at the new SND.UNA.
+					fSendNext = segment.acknowledge;
+				}
+
+				if (frtoAction == FRTO_ACTION_SEND_NEW) {
+					// Skip the remaining retransmissions. The new-data probes
+					// themselves are sent after the acknowledgment has been
+					// processed, when the window and SND.UNA are current.
+					fSendNext = fSendMax;
+					sendFRTONewData = true;
+				} else if (frtoAction == FRTO_ACTION_SPURIOUS) {
+					// The timeout was spurious. Follow the RFC 4015 response:
+					// the window may cover what remains in flight after this
+					// acknowledgment plus the burst a connection is allowed to
+					// send into an unprobed network. RFC 5682 sets recover to
+					// SND.UNA here so that a later loss can enter fast retransmit.
+					uint32 bytesAcknowledged = segment.acknowledge
+						- fSendUnacknowledged.Number();
+					uint32 initialWindow
+						= initial_congestion_window(fSendMaxSegmentSize);
+					fCongestionWindow = flightSizeAfterAcknowledge
+						+ min_c(bytesAcknowledged, initialWindow);
+					fSlowStartThreshold = fFRTOPipePrevious;
+					fRecover = segment.acknowledge - 1;
+					fFlags &= ~FLAG_RTO_RECOVERY;
+					fSendNext = fSendMax;
+					spuriousRTO = true;
+					TRACE("Receive(): spurious retransmission timeout detected");
+				}
+			}
 
 			if (fDuplicateAcknowledgeCount >= 3) {
 				// deflate the window.
@@ -2207,7 +2371,9 @@ TCPEndpoint::_Receive(tcp_segment_header& segment, net_buffer* buffer)
 
 			if (fState != CLOSED) {
 				tcp_sequence last = fLastAcknowledgeSent;
-				_Acknowledged(segment);
+				_Acknowledged(segment, !spuriousRTO, !sendFRTONewData);
+				if (sendFRTONewData)
+					_SendFRTONewData();
 				// we just sent an acknowledge, remove from action
 				if (last < fLastAcknowledgeSent)
 					action &= ~IMMEDIATE_ACKNOWLEDGE;
@@ -2853,6 +3019,44 @@ TCPEndpoint::_RetransmitSynchronizeAcknowledge()
 }
 
 
+/*!	Sends the up to two previously unsent segments RFC 5682 step 2b uses
+	as probes after the first acknowledgment following an RTO.
+
+	The normal congestion-window calculation in _SendQueued() charges the
+	whole pre-timeout flight against the post-timeout window, which would
+	leave no space for these probes. RFC 5682 explicitly allows them in this
+	exact situation, so the congestion window is inflated only for the duration
+	of the call and only by the probe length. The persistent congestion-control
+	state is not changed.
+*/
+status_t
+TCPEndpoint::_SendFRTONewData()
+{
+	if (fRoute == NULL || fState < ESTABLISHED)
+		return B_ERROR;
+
+	tcp_segment_header segment = _PrepareSendSegment();
+	uint32 segmentMaxSize = fSendMaxSegmentSize
+		- tcp_options_length(segment);
+	uint32 flightSize = (fSendMax - fSendUnacknowledged).Number();
+	uint32 receiverWindow = 0;
+	if (fSendWindow > flightSize)
+		receiverWindow = fSendWindow - flightSize;
+
+	uint32 length = min_c(fSendQueue.Available(fSendMax),
+		min_c(receiverWindow, 2 * segmentMaxSize));
+	if (length == 0)
+		return B_OK;
+
+	uint32 congestionWindow = fCongestionWindow;
+	fSendNext = fSendMax;
+	fCongestionWindow = flightSize + length;
+	status_t status = _SendQueued(true);
+	fCongestionWindow = congestionWindow;
+	return status;
+}
+
+
 /*!	Sends one or more TCP segments with the data waiting in the queue. */
 /*!	Arms the retransmit timer unless some timer is already running that
 	will eventually drive _SendQueued() again. Needed when a segment could not
@@ -2929,10 +3133,13 @@ TCPEndpoint::_SendQueued(bool force)
 			- tcp_options_length(segment);
 		uint32 segmentLength = min_c(length, segmentMaxSize);
 
-		if ((fSendNext + segmentLength) == fSendQueue.LastSequence() && !force) {
+		if ((fSendNext + segmentLength) == fSendQueue.LastSequence()) {
+			// The finish (or reset) marks the end of the stream and must be
+			// attached even on forced sends: the persist timer fires with
+			// force set, and would otherwise never deliver it at all.
 			if (state_needs_finish(fState))
 				segment.flags |= (fFlags & FLAG_USER_CLOSED) != 0 ? TCP_FLAG_RESET : TCP_FLAG_FINISH;
-			if (length > 0)
+			if (!force && length > 0)
 				segment.flags |= TCP_FLAG_PUSH;
 		}
 
@@ -2967,6 +3174,21 @@ TCPEndpoint::_SendQueued(bool force)
 		if (status != B_OK) {
 			_EnsureSendIsRetried();
 			return status;
+		}
+
+		if ((segment.flags & TCP_FLAG_RESET) != 0
+			&& (fFlags & FLAG_USER_CLOSED) != 0) {
+			// A reset needs no acknowledgement: once it is on the wire the
+			// connection is over. Nothing may send the remaining data after
+			// it, and the retransmit timer has nothing left to do -- after
+			// an abort no state is kept, so the endpoint is released rather
+			// than kept for 2MSL, and a reset that is lost is still answered
+			// by the no-endpoint path when the peer sends again.
+			fState = CLOSED;
+			T(State(this));
+			_CancelConnectionTimers();
+			fFlags |= FLAG_DELETE_ON_CLOSE;
+			return B_OK;
 		}
 
 		if (shouldStartRetransmitTimer) {
@@ -3053,7 +3275,8 @@ TCPEndpoint::_PrepareSendPath(const sockaddr* peer)
 
 
 void
-TCPEndpoint::_Acknowledged(tcp_segment_header& segment)
+TCPEndpoint::_Acknowledged(tcp_segment_header& segment,
+	bool updateCongestionWindow, bool sendQueued)
 {
 	TRACE("_Acknowledged(): ack %" B_PRIu32 "; uack %" B_PRIu32 "; next %"
 		B_PRIu32 "; max %" B_PRIu32, segment.acknowledge,
@@ -3077,19 +3300,30 @@ TCPEndpoint::_Acknowledged(tcp_segment_header& segment)
 			fRecover = segment.acknowledge - 1;
 		}
 
+		if ((fFlags & FLAG_RTO_RECOVERY) != 0
+			&& fSendUnacknowledged > tcp_sequence(fRecover)) {
+			// The acknowledgment covers the recovery point, so this RTO
+			// recovery is complete. The explicit flag avoids using the stale
+			// modular sequence comparison as a recovery test on long-lived
+			// connections.
+			fFlags &= ~FLAG_RTO_RECOVERY;
+		}
+
 		// the acknowledgment of the SYN/ACK MUST NOT increase the size of the congestion window
 		if (fSendUnacknowledged != fInitialSendSequence) {
-			if (fCongestionWindow < fSlowStartThreshold)
-				fCongestionWindow += min_c(bytesAcknowledged, fSendMaxSegmentSize);
-			else {
-				uint32 increment = fSendMaxSegmentSize * fSendMaxSegmentSize;
+			if (updateCongestionWindow) {
+				if (fCongestionWindow < fSlowStartThreshold)
+					fCongestionWindow += min_c(bytesAcknowledged, fSendMaxSegmentSize);
+				else {
+					uint32 increment = fSendMaxSegmentSize * fSendMaxSegmentSize;
 
-				if (increment < fCongestionWindow)
-					increment = 1;
-				else
-					increment /= fCongestionWindow;
+					if (increment < fCongestionWindow)
+						increment = 1;
+					else
+						increment /= fCongestionWindow;
 
-				fCongestionWindow += increment;
+					fCongestionWindow += increment;
+				}
 			}
 
 			fSendMaxSegments = UINT32_MAX;
@@ -3122,6 +3356,7 @@ TCPEndpoint::_Acknowledged(tcp_segment_header& segment)
 			TRACE("all acknowledged, cancelling retransmission timer.");
 			gStackModule->cancel_timer(&fRetransmitTimer);
 			T(TimerSet(this, "retransmit", -1));
+			fFRTOState = FRTO_NONE;
 		} else {
 			TRACE("data acknowledged, resetting retransmission timer to: %"
 				B_PRIdBIGTIME, fRetransmitTimeout);
@@ -3138,8 +3373,16 @@ TCPEndpoint::_Acknowledged(tcp_segment_header& segment)
 		}
 	}
 
-	// if there is data left to be sent, send it now
-	if (fSendQueue.Used() > 0)
+	// if there is data left to be sent, send it now. Also send when a finish
+	// is still pending: the FIN consumes the sequence number right behind the
+	// queued data, so until it went out fSendMax cannot have advanced beyond
+	// the end of the queue. Without this, losing the close-time send while a
+	// retransmit timer was still running for data strands the connection: the
+	// final data acknowledgement cancels that timer, and nothing ever sends
+	// the FIN again.
+	if (sendQueued && (fSendQueue.Used() > 0
+			|| (state_needs_finish(fState)
+				&& fSendMax <= fSendQueue.LastSequence())))
 		_SendQueued();
 }
 
@@ -3192,12 +3435,72 @@ TCPEndpoint::_Retransmit()
 		fRetransmitTimeout = TCP_SYN_RETRANSMIT_TIMEOUT;
 		fCongestionWindow = fSendMaxSegmentSize;
 	} else {
+		// RFC 5682 step 1: do not start the detection algorithm when an
+		// earlier RTO recovery is still underway. In terms of the NewReno
+		// recover variable, that recovery lasts while recover is larger
+		// than or equal to SND.UNA. A timeout while F-RTO itself is still
+		// monitoring restarts the algorithm instead, as the RFC requires.
+		bool alreadyInRTORecovery = fFRTOState == FRTO_NONE
+			&& (fFlags & FLAG_RTO_RECOVERY) != 0;
+
+		if ((fFlags & FLAG_RECOVERY) == 0 && fState >= ESTABLISHED
+			&& !alreadyInRTORecovery) {
+			// Monitor the acknowledgments that follow this retransmission.
+			// The pre-timeout pipe state is kept for the spurious case,
+			// but only when not already monitoring, or a restart would
+			// overwrite it with the reduced values.
+			if (fFRTOState == FRTO_NONE) {
+				uint32 flightSize
+					= (fSendMax - fSendUnacknowledged).Number();
+				fFRTOPipePrevious = max_c(flightSize, fSlowStartThreshold);
+			}
+			fFRTOState = FRTO_FIRST_ACK;
+		} else
+			fFRTOState = FRTO_NONE;
+
 		_ResetSlowStart();
 		fDuplicateAcknowledgeCount = 0;
 		// Do exponential back off of the retransmit timeout
 		fRetransmitTimeout *= 2;
 		if (fRetransmitTimeout > TCP_MAX_RETRANSMIT_TIMEOUT)
 			fRetransmitTimeout = TCP_MAX_RETRANSMIT_TIMEOUT;
+	}
+
+	if ((fFlags & FLAG_USER_CLOSED) != 0 && state_needs_finish(fState)) {
+		// A reset is pending. Do not send it again attached to
+		// retransmitted data: if the peer already has that data and only
+		// its acknowledgement was lost, the segment is outside its
+		// receive window and the reset is ignored -- and with the state
+		// then CLOSED, nothing is ever sent again. Send it fresh at the
+		// end of the stream instead, the way Close() with a zero linger
+		// time does, and end the endpoint right away: after an abort no
+		// state is kept, so if this reset is lost, later segments are
+		// still answered with one by the no-endpoint path.
+		fSendNext = fSendMax;
+		if (_SendReset(true) != B_OK) {
+			gStackModule->set_timer(&fRetransmitTimer, fRetransmitTimeout);
+			return false;
+		}
+
+		fState = CLOSED;
+		T(State(this));
+		_CancelConnectionTimers();
+		fFlags |= FLAG_DELETE_ON_CLOSE;
+
+		if ((fFlags & FLAG_CLOSED) != 0) {
+			// Free() already ran: it keeps the endpoint in the table
+			// for 2MSL through this reference, where further segments
+			// find a CLOSED endpoint that answers nothing. Hand the
+			// reference back now instead. The release can delete the
+			// endpoint, so take a reference for the timer hook first,
+			// as in the give-up arm above.
+			if (!gSocketModule->acquire_socket(socket))
+				return false;
+			fFlags &= ~FLAG_CLOSED;
+			gSocketModule->release_socket(socket);
+			return true;
+		}
+		return false;
 	}
 
 	fSendNext = fSendUnacknowledged;
@@ -3254,7 +3557,14 @@ TCPEndpoint::_Retransmit()
 	} else
 		_SendQueued();
 
-	fRecover = fSendNext.Number() - 1;
+	if (fFRTOState == FRTO_FIRST_ACK)
+		fFRTORetransmitEnd = fSendNext;
+
+	if (fState >= ESTABLISHED)
+		fFlags |= FLAG_RTO_RECOVERY;
+
+	// Store the highest sequence number transmitted so far in recover.
+	fRecover = fSendMax.Number() - 1;
 	if ((fFlags & FLAG_RECOVERY) != 0)
 		fFlags &= ~FLAG_RECOVERY;
 
@@ -3414,6 +3724,8 @@ TCPEndpoint::_WaitForCondition(ConditionVariable& condition,
 	condition.Add(&entry);
 
 	locker.Unlock();
+	gStackModule->flush_local_delivery();
+		// what we wait for may be the answer to what we just sent
 	status_t result = entry.Wait(B_ABSOLUTE_TIMEOUT | B_CAN_INTERRUPT, timeout);
 	locker.Lock();
 

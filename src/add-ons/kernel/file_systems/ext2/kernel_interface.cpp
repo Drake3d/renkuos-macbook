@@ -178,15 +178,18 @@ ext2_write_fs_info(fs_volume* _volume, const struct fs_info* info, uint32 mask)
 	if (volume->IsReadOnly())
 		return B_READ_ONLY_DEVICE;
 
-	MutexLocker locker(volume->Lock());
-
 	status_t status = B_BAD_VALUE;
 
 	if (mask & FS_WRITE_FSINFO_NAME) {
 		Transaction transaction(volume->GetJournal());
+		MutexLocker locker(volume->Lock());
+
 		volume->SetName(info->volume_name);
 		status = volume->WriteSuperBlock(transaction);
-		transaction.Done();
+		locker.Unlock();
+
+		if (status == B_OK)
+			status = transaction.Done();
 	}
 	return status;
 }
@@ -643,8 +646,15 @@ ext2_write_stat(fs_volume* _volume, fs_vnode* _node, const struct stat* stat,
 
 		if ((mask & B_STAT_SIZE_INSECURE) == 0) {
 			rw_lock_write_unlock(inode->Lock());
-			inode->FillGapWithZeros(oldSize, inode->Size());
+			status = inode->FillGapWithZeros(oldSize, inode->Size());
 			rw_lock_write_lock(inode->Lock());
+			if (status != B_OK) {
+				// the new part may still hold old data: don't keep it (the
+				// aborted transaction only reloads the inode, not the size
+				// of the file cache and map)
+				inode->Resize(transaction, oldSize);
+				return status;
+			}
 		}
 
 		updateTime = true;
