@@ -1,7 +1,8 @@
 # FaceTime HD camera of the MacBook Pro (2015-2017), as a package of its
 # own: the driver, its media add-on, the Camera preferences and a capture
 # test tool. It needs no change to the kernel, so it can be installed on a
-# stock system. Apple's camera firmware is not part of it.
+# stock system. Apple's camera firmware is not part of it; the script gets it
+# from Apple, on the user's computer.
 
 local faceTimeHDPackage = facetimehd.hpkg ;
 HaikuPackage $(faceTimeHDPackage) ;
@@ -12,5 +13,11 @@ AddFilesToPackage add-ons media : facetimehd.media_addon ;
 AddFilesToPackage preferences : Camera ;
 AddSymlinkToPackage data deskbar menu Preferences
 	: ../../../../preferences/Camera : Camera ;
+
+AddFilesToPackage bin
+	: [ FDirName $(HAIKU_TOP) data bin install-facetimehd-firmware.sh ] ;
+AddFilesToPackage documentation packages facetimehd
+	: [ FDirName $(HAIKU_TOP) docs add-ons FaceTimeHD.html ]
+	: FaceTimeHD.html ;
 
 BuildHaikuPackage $(faceTimeHDPackage) : facetimehd ;

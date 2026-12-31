@@ -1,0 +1,135 @@
+<!--
+Copyright 2026, RenkuOS Contributors.
+Distributed under the terms of the MIT License.
+SPDX-License-Identifier: MIT
+
+If you move this file, you must update the package rules file at
+build/jam/packages/FaceTimeHD to reflect the new location. Otherwise the
+package will not build.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>FaceTime HD camera</title>
+<style>
+body {
+	max-width: 45em;
+	margin: 1em auto;
+	padding: 0 1em;
+}
+pre {
+	background: #eee;
+	border: 1px solid black;
+	padding: 1em;
+}
+table {
+	border-collapse: collapse;
+}
+td, th {
+	border: 1px solid #999;
+	padding: 0.4em 0.6em;
+	text-align: left;
+	vertical-align: top;
+}
+</style>
+</head>
+<body>
+
+<h1>FaceTime HD camera</h1>
+
+<p>This package has the driver for the camera built into the MacBook Pro of
+2015 to 2017. The camera also needs firmware from Apple. RenkuOS can't include
+it, because it belongs to Apple, so you install it yourself, once. A script
+does the work.</p>
+
+<p>The driver has been tested on the MacBook Pro 13" of 2017 without Touch Bar
+(MacBookPro14,1). Other models with the same camera chip (PCI 14e4:1570) may
+work too.</p>
+
+<h2>Install the firmware</h2>
+
+<p>You need the <code>facetimehd</code> package, and a network connection. If
+the MacBook has none, see <a href="#offline">below</a>.</p>
+
+<ol>
+<li>Open Terminal.</li>
+<li>Run this, and answer <code>y</code> when it asks:
+<pre>install-facetimehd-firmware.sh</pre></li>
+<li>Restart the computer.</li>
+</ol>
+
+<p>The script downloads 11.5 MB from Apple's servers. That is two small parts
+of an old macOS update and of Apple's Windows drivers, which are 2.4 GB
+together. It takes the camera's files out of them, checks that they are the
+right ones, and installs them.</p>
+
+<p>Apple's <a href="https://www.apple.com/legal/sla/">license terms</a> apply
+to these files. Please don't pass them on, and don't share a disk image of a
+system that has them.</p>
+
+<h2 id="offline">Without a network on the MacBook</h2>
+
+<ol>
+<li>On another computer with RenkuOS, Linux, or macOS, copy
+<code>install-facetimehd-firmware.sh</code> from this MacBook's
+<code>/boot/system/bin</code> to a USB stick.</li>
+<li>On that computer, open a terminal in the stick's folder and run:
+<pre>bash install-facetimehd-firmware.sh download camera</pre></li>
+<li>Plug the stick into the MacBook and open it. In the window's menu, choose
+<b>Add-ons</b>, then <b>Open Terminal</b>, and run:
+<pre>install-facetimehd-firmware.sh --from camera</pre></li>
+<li>Restart the MacBook, and delete the <code>camera</code> folder from the
+stick.</li>
+</ol>
+
+<h2>Check that it works</h2>
+
+<ol>
+<li>Run this. It should find the camera and show six files as
+<code>right</code>:
+<pre>install-facetimehd-firmware.sh check</pre></li>
+<li>Open <b>Camera</b> in the Deskbar's <b>Preferences</b> menu. The line at
+the bottom should say <b>Colour calibrated</b>.</li>
+<li>Open a camera application, for example CodyCam. The light next to the
+camera goes on while it is used.</li>
+</ol>
+
+<h2>If something goes wrong</h2>
+
+<table>
+<tr><th>What you see</th><th>What to do</th></tr>
+<tr><td>Some programs are missing</td>
+<td>Run the <code>pkgman install</code> command that the script shows, and then
+the script again.</td></tr>
+<tr><td>The download failed</td>
+<td>Check the network connection and try again. Or download the files on
+another computer, as described above.</td></tr>
+<tr><td>The download is not the expected file</td>
+<td>The network may want you to sign in first, as in a hotel. Open a web page,
+sign in, and try again. If it still fails, Apple may have changed the file;
+please report it.</td></tr>
+<tr><td>A different one is there, left as it is</td>
+<td>You already have another version of that file. If you want to replace it,
+move it away and run the script again.</td></tr>
+<tr><td>The picture's colors are off</td>
+<td>The calibration files are missing. Run the script again, and restart.</td>
+</tr>
+<tr><td>Camera preferences say that there is no camera</td>
+<td>Run the script with <code>check</code>. If it finds the camera but the
+driver isn't running, install the <code>facetimehd</code> package and
+restart.</td></tr>
+<tr><td>Everything looks right, but there is no picture</td>
+<td>Restart once more. If that doesn't help, report it with what this command
+shows:
+<pre>grep facetimehd /var/log/syslog</pre></td></tr>
+</table>
+
+<h2>Remove the firmware</h2>
+
+<pre>install-facetimehd-firmware.sh remove</pre>
+
+<p>This only removes the files that the script installed. The driver is a
+package of its own; <code>pkgman uninstall facetimehd</code> removes it.</p>
+
+</body>
+</html>

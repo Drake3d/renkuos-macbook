@@ -16,8 +16,8 @@
 		message layouts and their order), no code.
 
 	The firmware itself (firmware.bin) is Apple's and is not part of
-	RenkuOS. The user extracts it from Apple's macOS 10.12.6 update and
-	copies it to <system non-packaged data>/firmware/facetimehd/.
+	RenkuOS. install-facetimehd-firmware.sh gets it from Apple's macOS 10.12.6
+	update and puts it in <system non-packaged data>/firmware/facetimehd/.
 */
 
 
@@ -559,8 +559,8 @@ fthd_open_firmware(const char* name, char* path, size_t pathSize)
 			folder, sizeof(folder)) != B_OK) {
 		strlcpy(folder, "?", sizeof(folder));
 	}
-	FTHD_LOG("%s not found; copy it to %s/firmware/facetimehd/\n", name,
-		folder);
+	FTHD_LOG("%s not found in %s/firmware/facetimehd/; run "
+		"install-facetimehd-firmware.sh to get it from Apple\n", name, folder);
 	return B_ENTRY_NOT_FOUND;
 }
 
