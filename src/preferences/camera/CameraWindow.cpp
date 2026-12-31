@@ -216,7 +216,7 @@ CameraWindow::CameraWindow()
 	lowLightNote->SetFont(&small);
 
 	BBox* lightBox = new BBox("light");
-	lightBox->SetLabel("Colour and light");
+	lightBox->SetLabel("Color and light");
 	BLayoutBuilder::Group<>(lightBox, B_VERTICAL, B_USE_HALF_ITEM_SPACING)
 		.SetInsets(B_USE_DEFAULT_SPACING, B_USE_BIG_SPACING,
 			B_USE_DEFAULT_SPACING, B_USE_DEFAULT_SPACING)
@@ -520,9 +520,10 @@ CameraWindow::_UpdateStatus()
 	}
 
 	BString text;
-	text.SetToFormat("%s  \xC2\xB7  %s", info.streaming ? "On" : "Off",
-		info.set_file_loaded ? "Colour calibrated"
-			: "Colour calibration file missing");
+	text.SetToFormat("%s  \xC2\xB7  %s",
+		info.streaming ? "In use" : "Not in use",
+		info.set_file_loaded ? "Color calibrated"
+			: "Color calibration file missing");
 	if (!fSaveState.IsEmpty())
 		text << "  \xC2\xB7  " << fSaveState;
 	fStatus->SetText(text);

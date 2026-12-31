@@ -171,9 +171,9 @@ FaceTimeHDProducer::NodeRegistered()
 	for (int32 i = 0; i < kFTHDPictureSizeCount; i++)
 		size->AddItem(i, kFTHDPictureSizes[i].label);
 
-	BParameterGroup* light = main->MakeGroup("Colour and light");
+	BParameterGroup* light = main->MakeGroup("Color and light");
 	light->MakeNullParameter(kLightTitle, B_MEDIA_RAW_VIDEO,
-		"Colour and light", B_GENERIC);
+		"Color and light", B_GENERIC);
 	light->MakeDiscreteParameter(FTHD_CONTROL_AUTO_WHITE_BALANCE,
 		B_MEDIA_RAW_VIDEO, "Automatic white balance", B_ENABLE);
 	light->MakeDiscreteParameter(FTHD_CONTROL_LOW_LIGHT, B_MEDIA_RAW_VIDEO,
